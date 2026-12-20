@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MAREY SDK — Standalone Embed Example</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family: system-ui, sans-serif;
+        background: #0c0d0a;
+        color: #e8e3d6;
+      }
+      .row {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      video {
+        width: 480px;
+        max-width: 100%;
+        background: #141612;
+        border: 1px solid rgba(232, 227, 214, 0.2);
+      }
+      pre {
+        margin: 0;
+        padding: 12px;
+        background: #141612;
+        border: 1px solid rgba(232, 227, 214, 0.14);
+        min-width: 280px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>MAREY SDK Embed</h1>
+    <p>All video processing stays on-device. Exercise-support tool, not a replacement for a physiotherapist, especially after surgery. Stop if you feel pain.</p>
+    <div style="margin: 12px 0; display: flex; gap: 8px">
+      <button id="start" type="button">Start Camera (Squat)</button>
+      <button id="sim" type="button">Run Synthetic Pose</button>
+      <button id="stop" type="button">Stop</button>
+    </div>
+    <div class="row">
+      <video id="video" playsinline autoplay muted></video>
+      <pre id="out">Idle</pre>
+    </div>
+
+    <script type="module">
+      import { MareySession } from '/src/sdk/index.ts';
+
+      const video = document.getElementById('video');
+      const out = document.getElementById('out');
+      const session = new MareySession({ video, exercise: 'squat' });
+
+      session.events.on('snapshot', (snap) => {
+        out.textContent = JSON.stringify(
+          {
+            status: snap.status,
+            calibration: snap.calibration.status,
+            phase: snap.phase,
+            reps: snap.reps,
+            score: snap.lastRep?.score.total ?? null,
+            fps: snap.telemetry.fps,
+            cue: snap.cue?.cue ?? null,
+            error: snap.error?.code ?? null,
+          },
+          null,
+          2,
+        );
+      });
+
+      document.getElementById('start').addEventListener('click', () => {
+        void session.startCamera({ calibrate: true });
+      });
+      document.getElementById('sim').addEventListener('click', () => {
+        session.startSimulation({ calibrate: false });
+      });
+      document.getElementById('stop').addEventListener('click', () => {
+        session.stop();
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,228 @@
+import type { ExerciseMeta, Metrics, PoseFrame } from '../sdk/types';
+import {
+  average,
+  get,
+  hipAsymmetry,
+  JOINT_TRIPLETS,
+  torsoLean,
+  valgusRatio,
+  visible,
+  worldAngle,
+} from '../core/geometry';
+import { fault, RULES } from '../feedback/rules';
+import { BaseAnalyzer, type AnalyzerConfig } from './exerciseBase';
+
+const meta: ExerciseMeta = {
+  id: 'squat',
+  name: 'Bodyweight Squat',
+  short: 'Squat',
+  tagline: 'Depth, trunk control, and knee tracking',
+  description:
+    'Bilateral squat assessment for knee and hip rehab. Tracks flexion depth, forward trunk lean, frontal-plane knee valgus and weight-shift asymmetry.',
+  joints: ['leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle'],
+  targetReps: 12,
+  cueLabel: 'Squat set',
+};
+
+function measure(frame: PoseFrame, rehab: boolean): Metrics {
+  const leftKnee = worldAngle(frame.world, JOINT_TRIPLETS.leftKnee);
+  const rightKnee = worldAngle(frame.world, JOINT_TRIPLETS.rightKnee);
+  const leftHip = worldAngle(frame.world, JOINT_TRIPLETS.leftHip);
+  const rightHip = worldAngle(frame.world, JOINT_TRIPLETS.rightHip);
+
+  const leftConf = Math.min(
+    visible(frame.world, 23, 0) ? get(frame.world, 23).visibility : 0,
+    visible(frame.world, 25, 0) ? get(frame.world, 25).visibility : 0,
+    visible(frame.world, 27, 0) ? get(frame.world, 27).visibility : 0,
+  );
+  const rightConf = Math.min(
+    visible(frame.world, 24, 0) ? get(frame.world, 24).visibility : 0,
+    visible(frame.world, 26, 0) ? get(frame.world, 26).visibility : 0,
+    visible(frame.world, 28, 0) ? get(frame.world, 28).visibility : 0,
+  );
+  const bothOk = leftConf >= 0.42 && rightConf >= 0.42;
+  const knee = bothOk
+    ? average([leftKnee, rightKnee])
+    : leftConf >= rightConf
+      ? leftKnee
+      : rightKnee;
+  const hip = bothOk
+    ? average([leftHip, rightHip])
+    : leftConf >= rightConf
+      ? leftHip
+      : rightHip;
+  const conf = Math.max(leftConf, rightConf);
+
+  return {
+    leftKnee,
+    rightKnee,
+    knee,
+    leftHip,
+    rightHip,
+    hip,
+    torso: torsoLean(frame),
+    valgus: bothOk ? Math.max(valgusRatio(frame, 'left'), valgusRatio(frame, 'right')) : 0,
+    valgusLeft: valgusRatio(frame, 'left'),
+    valgusRight: valgusRatio(frame, 'right'),
+    asym: bothOk ? hipAsymmetry(frame) : 0,
+    kneeAsym: bothOk ? Math.abs(leftKnee - rightKnee) : 0,
+    depthTarget: RULES.squat.depthTarget(rehab),
+    conf,
+  };
+}
+
+const config: AnalyzerConfig = {
+  meta,
+  direction: 'below',
+  enter: 146,
+  exit: 158,
+  minDurationMs: 700,
+  minRom: 26,
+  confirmFrames: 2,
+  signalOf: (m) => (m.conf >= 0.42 && Number.isFinite(m.knee) ? m.knee : null),
+  measure,
+  targets: (rehab) => ({
+    depthTarget: RULES.squat.depthTarget(rehab),
+    romTarget: RULES.squat.romTarget(rehab),
+  }),
+
+  liveFaults: (m) => {
+    const faults = [];
+    if (m.torso > RULES.squat.torsoLeanMax) {
+      faults.push(
+        fault(
+          'TORSO_COLLAPSE',
+          'high',
+          'Keep your chest tall',
+          `Trunk leaned ${Math.round(m.torso)}° forward. Target: stay under 35°.`,
+          m.torso,
+          35,
+          ['leftHip', 'rightHip'],
+        ),
+      );
+    }
+    if (m.valgus > RULES.squat.valgusMax) {
+      faults.push(
+        fault(
+          'KNEE_VALGUS',
+          'high',
+          'Press knees out over toes',
+          `Knees tracking inward by ${(m.valgus * 100).toFixed(0)}% of hip width.`,
+          m.valgus,
+          0.08,
+          ['leftKnee', 'rightKnee'],
+          'ratio',
+        ),
+      );
+    }
+    if (m.asym > RULES.squat.hipAsymMax) {
+      faults.push(
+        fault(
+          'ASYMMETRIC_SHIFT',
+          'medium',
+          'Weight evenly through both legs',
+          `Hip height differs by ${(m.asym * 100).toFixed(0)}% of shoulder width.`,
+          m.asym,
+          0.03,
+          ['leftHip', 'rightHip'],
+          'ratio',
+        ),
+      );
+    }
+    if (m.kneeAsym > RULES.squat.kneeAsymMax && m.knee < 150) {
+      faults.push(
+        fault(
+          'KNEE_ASYMMETRY',
+          'medium',
+          'Bend both knees together',
+          `Left and right knee angles differ by ${Math.round(m.kneeAsym)}°.`,
+          m.kneeAsym,
+          12,
+          ['leftKnee', 'rightKnee'],
+        ),
+      );
+    }
+    return faults;
+  },
+
+  evaluateRep: ({ peaks, minSignal, rehab }) => {
+    const faults = [];
+    const depthTarget = RULES.squat.depthTarget(rehab);
+    if (minSignal > depthTarget) {
+      const shortBy = Math.round(minSignal - depthTarget);
+      faults.push(
+        fault(
+          'SHALLOW_DEPTH',
+          'medium',
+          `Go lower — drop hips ${shortBy}°`,
+          `Depth: ${Math.round(minSignal)}°. Target: ${depthTarget}° or below.`,
+          minSignal,
+          depthTarget,
+          ['leftHip', 'rightHip', 'leftKnee', 'rightKnee'],
+        ),
+      );
+    }
+    const torso = peaks.torso?.max ?? 0;
+    if (torso > RULES.squat.torsoLeanMax) {
+      faults.push(
+        fault(
+          'TORSO_COLLAPSE',
+          'high',
+          'Keep your chest tall',
+          `Peak trunk lean: ${Math.round(torso)}°. Target: <= 35°.`,
+          torso,
+          35,
+          ['leftHip', 'rightHip'],
+        ),
+      );
+    }
+    const valgus = peaks.valgus?.max ?? 0;
+    if (valgus > RULES.squat.valgusMax) {
+      faults.push(
+        fault(
+          'KNEE_VALGUS',
+          'high',
+          'Press knees out over toes',
+          `Peak inward knee travel: ${(valgus * 100).toFixed(0)}% of hip width. Target: <= 8%.`,
+          valgus,
+          0.08,
+          ['leftKnee', 'rightKnee'],
+          'ratio',
+        ),
+      );
+    }
+    const asym = peaks.asym?.max ?? 0;
+    if (asym > RULES.squat.hipAsymMax) {
+      faults.push(
+        fault(
+          'ASYMMETRIC_SHIFT',
+          'medium',
+          'Weight evenly through both legs',
+          `Hip height differed by ${(asym * 100).toFixed(0)}% of shoulder width at bottom.`,
+          asym,
+          0.03,
+          ['leftHip', 'rightHip'],
+          'ratio',
+        ),
+      );
+    }
+    const kneeAsym = peaks.kneeAsym?.max ?? 0;
+    if (kneeAsym > RULES.squat.kneeAsymMax) {
+      faults.push(
+        fault(
+          'KNEE_ASYMMETRY',
+          'medium',
+          'Bend both knees together',
+          `Left and right knee angles differed by ${Math.round(kneeAsym)}° during the rep.`,
+          kneeAsym,
+          12,
+          ['leftKnee', 'rightKnee'],
+        ),
+      );
+    }
+    return faults;
+  },
+};
+
+export const squatAnalyzer = () => new BaseAnalyzer(config);
+export const squatMeta = meta;

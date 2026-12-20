@@ -1,0 +1,191 @@
+import type { ExerciseMeta, Metrics, PoseFrame } from '../sdk/types';
+import { average, get, JOINT_TRIPLETS, shoulderElevation, visible, worldAngle } from '../core/geometry';
+import { fault, RULES } from '../feedback/rules';
+import { BaseAnalyzer, type AnalyzerConfig } from './exerciseBase';
+
+const meta: ExerciseMeta = {
+  id: 'armRaise',
+  name: 'Lateral Arm Raise',
+  short: 'Arm raise',
+  tagline: 'Shoulder abduction with scapular control',
+  description:
+    'Shoulder rehab assessment tracking bilateral abduction range, elbow lockout, scapular shrugging and left/right symmetry.',
+  joints: ['leftShoulder', 'rightShoulder', 'leftElbow', 'rightElbow'],
+  targetReps: 10,
+  cueLabel: 'Shoulder set',
+};
+
+function measure(frame: PoseFrame): Metrics {
+  const leftAbd = worldAngle(frame.world, JOINT_TRIPLETS.leftShoulder);
+  const rightAbd = worldAngle(frame.world, JOINT_TRIPLETS.rightShoulder);
+  const leftElbow = worldAngle(frame.world, JOINT_TRIPLETS.leftElbow);
+  const rightElbow = worldAngle(frame.world, JOINT_TRIPLETS.rightElbow);
+  const leftConf = Math.min(
+    visible(frame.world, 11, 0) ? get(frame.world, 11).visibility : 0,
+    visible(frame.world, 13, 0) ? get(frame.world, 13).visibility : 0,
+  );
+  const rightConf = Math.min(
+    visible(frame.world, 12, 0) ? get(frame.world, 12).visibility : 0,
+    visible(frame.world, 14, 0) ? get(frame.world, 14).visibility : 0,
+  );
+  const bothOk = leftConf >= 0.42 && rightConf >= 0.42;
+  const abduction = bothOk
+    ? average([leftAbd, rightAbd])
+    : leftConf >= rightConf
+      ? leftAbd
+      : rightAbd;
+  const conf = Math.max(leftConf, rightConf);
+  const singleArmReach = bothOk && Math.min(leftAbd, rightAbd) < 35 && Math.max(leftAbd, rightAbd) > 75;
+
+  return {
+    leftAbd,
+    rightAbd,
+    abduction,
+    elbow: bothOk ? Math.min(leftElbow, rightElbow) : leftConf >= rightConf ? leftElbow : rightElbow,
+    shrug: shoulderElevation(frame),
+    asym: bothOk ? Math.abs(leftAbd - rightAbd) : 0,
+    singleArmReach: singleArmReach ? 1 : 0,
+    conf,
+  };
+}
+
+const config: AnalyzerConfig = {
+  meta,
+  direction: 'above',
+  enter: 75,
+  exit: 42,
+  minDurationMs: 650,
+  minRom: 38,
+  confirmFrames: 2,
+  signalOf: (m) =>
+    m.conf >= 0.42 && Number.isFinite(m.abduction) && m.singleArmReach !== 1 ? m.abduction : null,
+  measure,
+  targets: (rehab) => ({
+    depthTarget: RULES.armRaise.romTarget(rehab),
+    romTarget: RULES.armRaise.romTarget(rehab),
+  }),
+
+  liveFaults: (m, rehab) => {
+    const faults = [];
+    if (m.abduction > 60 && m.shrug < RULES.armRaise.shrugMinRatio) {
+      faults.push(
+        fault(
+          'SHOULDER_SHRUG',
+          'medium',
+          'Relax your shoulders down',
+          'Shoulder girdle is shrugging toward the ear instead of rotating with the arm.',
+          m.shrug,
+          0.34,
+          ['leftShoulder', 'rightShoulder'],
+          'ratio',
+        ),
+      );
+    }
+    if (m.abduction > 85 && m.elbow < RULES.armRaise.elbowMinDeg) {
+      faults.push(
+        fault(
+          'EXCESSIVE_ELBOW_BEND',
+          'medium',
+          'Straighten the elbow',
+          `Elbow bend is ${Math.round(180 - m.elbow)}° mid-raise. Keep the arm long.`,
+          m.elbow,
+          168,
+          ['leftElbow', 'rightElbow'],
+        ),
+      );
+    }
+    if (m.abduction > 70 && m.asym > RULES.armRaise.asymMaxDeg) {
+      faults.push(
+        fault(
+          'ASYMMETRIC_RAISE',
+          'medium',
+          'Raise both arms together',
+          `Left and right abduction differ by ${Math.round(m.asym)}°.`,
+          m.asym,
+          10,
+          ['leftShoulder', 'rightShoulder'],
+        ),
+      );
+    }
+    if (rehab && m.abduction > 150) {
+      faults.push(
+        fault(
+          'INCOMPLETE_ROM',
+          'low',
+          'Stay inside your safe range',
+          'Approaching end range past the 140° post-op cap.',
+          m.abduction,
+          140,
+          ['leftShoulder', 'rightShoulder'],
+        ),
+      );
+    }
+    return faults;
+  },
+
+  evaluateRep: ({ peaks, rehab }) => {
+    const target = RULES.armRaise.romTarget(rehab);
+    const faults = [];
+    const max = peaks.abduction?.max ?? 0;
+    if (max < target) {
+      faults.push(
+        fault(
+          'INCOMPLETE_ROM',
+          'medium',
+          'Reach shoulder height fully',
+          `Peak abduction: ${Math.round(max)}°. Target: ${target}°.`,
+          max,
+          target,
+          ['leftShoulder', 'rightShoulder'],
+        ),
+      );
+    }
+    const shrug = peaks.shrug?.min ?? 1;
+    if (shrug < RULES.armRaise.shrugMinRatio) {
+      faults.push(
+        fault(
+          'SHOULDER_SHRUG',
+          'medium',
+          'Relax your shoulders down',
+          'Shoulder girdle lifted toward the ear during abduction.',
+          shrug,
+          0.34,
+          ['leftShoulder', 'rightShoulder'],
+          'ratio',
+        ),
+      );
+    }
+    const elbow = peaks.elbow?.min ?? 180;
+    if (elbow < RULES.armRaise.elbowMinDeg) {
+      faults.push(
+        fault(
+          'EXCESSIVE_ELBOW_BEND',
+          'medium',
+          'Straighten the elbow',
+          `Elbow flexed to ${Math.round(elbow)}° during the raise.`,
+          elbow,
+          168,
+          ['leftElbow', 'rightElbow'],
+        ),
+      );
+    }
+    const asym = peaks.asym?.max ?? 0;
+    if (asym > RULES.armRaise.asymMaxDeg) {
+      faults.push(
+        fault(
+          'ASYMMETRIC_RAISE',
+          'medium',
+          'Raise both arms together',
+          `Peak left/right abduction difference: ${Math.round(asym)}°.`,
+          asym,
+          10,
+          ['leftShoulder', 'rightShoulder'],
+        ),
+      );
+    }
+    return faults;
+  },
+};
+
+export const armRaiseAnalyzer = () => new BaseAnalyzer(config);
+export const armRaiseMeta = meta;

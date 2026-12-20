@@ -1,0 +1,153 @@
+import { openDB, type IDBPDatabase } from 'idb';
+import type { EngineError, ExerciseId, FaultCode, RecordedFrame, RepScore } from '../sdk/types';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  tag: string;
+  note: string;
+  kind: 'rehab' | 'strength' | 'shoulder' | 'guest';
+  createdAt: string;
+}
+
+export interface StoredRepSummary {
+  index: number;
+  good: boolean;
+  romDeg: number;
+  depthDeg: number;
+  durationMs: number;
+  score: RepScore;
+  faults: FaultCode[];
+  strip?: RecordedFrame[];
+}
+
+export interface SessionRecord {
+  id: string;
+  userId: string;
+  exerciseId: ExerciseId;
+  dateISO: string;
+  totalReps: number;
+  goodReps: number;
+  faultCount: number;
+  avgRomDegrees: number;
+  formAccuracyPct: number;
+  avgScore?: number;
+  bestRepScore?: number;
+  dominantFault: FaultCode | null;
+  durationSec: number;
+  faultsByCode: Partial<Record<FaultCode, number>>;
+  source: 'live' | 'clip' | 'seed';
+  isSeed?: boolean;
+  note?: string;
+  reps?: StoredRepSummary[];
+}
+
+export interface MareyDB {
+  profiles: UserProfile;
+  sessions: SessionRecord;
+}
+
+const DB_NAME = 'marey';
+const DB_VERSION = 1;
+const LS_KEY = 'marey.storage.v1';
+
+let dbPromise: Promise<IDBPDatabase<MareyDB>> | null = null;
+let fallbackMode = false;
+let lastStorageError: EngineError | null = null;
+const storageListeners = new Set<(err: EngineError | null) => void>();
+
+function notifyStorageError(err: EngineError | null): void {
+  lastStorageError = err;
+  for (const listener of storageListeners) listener(err);
+}
+
+export function onStorageError(listener: (err: EngineError | null) => void): () => void {
+  storageListeners.add(listener);
+  return () => storageListeners.delete(listener);
+}
+
+export function getLastStorageError(): EngineError | null {
+  return lastStorageError;
+}
+
+function makeStorageError(err: unknown): EngineError {
+  const isQuota = err instanceof DOMException && (err.name === 'QuotaExceededError' || err.code === 22);
+  return {
+    code: 'STORAGE_FAILED',
+    title: isQuota ? 'Browser storage is full' : 'Local storage unavailable',
+    message: isQuota
+      ? 'Local storage quota was exceeded. Export a JSON backup and clear old session clips to free space.'
+      : 'IndexedDB could not be accessed in this browser context. Export a JSON backup before closing this tab.',
+    recoverable: true,
+    action: 'Export backup',
+  };
+}
+
+function db(): Promise<IDBPDatabase<MareyDB>> {
+  if (typeof indexedDB === 'undefined') {
+    return Promise.reject(new Error('IndexedDB unavailable'));
+  }
+  if (!dbPromise) {
+    dbPromise = openDB<MareyDB>(DB_NAME, DB_VERSION, {
+      upgrade(database) {
+        if (!database.objectStoreNames.contains('profiles')) {
+          database.createObjectStore('profiles', { keyPath: 'id' });
+        }
+        if (!database.objectStoreNames.contains('sessions')) {
+          const store = database.createObjectStore('sessions', { keyPath: 'id' });
+          store.createIndex('byUser', 'userId');
+          store.createIndex('byDate', 'dateISO');
+        }
+      },
+    });
+  }
+  return dbPromise;
+}
+
+export interface FallbackStore {
+  profiles: UserProfile[];
+  sessions: SessionRecord[];
+}
+
+export function readFallback(): FallbackStore {
+  if (typeof localStorage === 'undefined') return { profiles: [], sessions: [] };
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return { profiles: [], sessions: [] };
+    return JSON.parse(raw) as FallbackStore;
+  } catch (err) {
+    notifyStorageError(makeStorageError(err));
+    return { profiles: [], sessions: [] };
+  }
+}
+
+export function writeFallback(data: FallbackStore): void {
+  if (typeof localStorage === 'undefined') {
+    notifyStorageError(makeStorageError(new Error('localStorage unavailable')));
+    return;
+  }
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(data));
+    notifyStorageError(null);
+  } catch (err) {
+    notifyStorageError(makeStorageError(err));
+    throw err;
+  }
+}
+
+export async function withDb<T>(
+  run: (database: IDBPDatabase<MareyDB>) => Promise<T>,
+  fallback: () => T,
+): Promise<T> {
+  if (fallbackMode) return fallback();
+  try {
+    const database = await db();
+    const res = await run(database);
+    notifyStorageError(null);
+    return res;
+  } catch (err) {
+    fallbackMode = true;
+    notifyStorageError(makeStorageError(err));
+    return fallback();
+  }
+}
