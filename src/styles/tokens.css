@@ -1,0 +1,57 @@
+/* ============================================================================
+   MAREY — Design Tokens (Single Source of Truth)
+   Concept: Sports-science lab notebook + Muybridge/Marey chronophotography plates
+   ============================================================================ */
+
+:root {
+  /* Core Palette (strictly defined here — no ad-hoc hex colors) */
+  --ink: #0C0D0A;
+  --ink-plate: #12130F;
+  --ink-raised: #181A14;
+  --bone: #E8E3D6;
+  --ash: #8C897F;
+  --rule: rgba(232, 227, 214, 0.14);
+  --rule-strong: rgba(232, 227, 214, 0.30);
+  --signal: #FF4D1F;
+  --signal-dim: rgba(255, 77, 31, 0.16);
+
+  /* Typography */
+  --font-display: 'Big Shoulders Display', sans-serif;
+  --font-editorial: 'Fraunces', Georgia, serif;
+  --font-body: 'Hanken Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Modular Type Scale (1.333 ratio, fluid 360px -> 1440px) */
+  --text-eyebrow: 0.72rem;
+  --text-sm: clamp(0.84rem, 0.80rem + 0.16vw, 0.94rem);
+  --text-base: clamp(0.95rem, 0.91rem + 0.22vw, 1.08rem);
+  --text-lead: clamp(1.26rem, 1.12rem + 0.62vw, 1.66rem);
+  --text-title: clamp(2.15rem, 1.62rem + 2.4vw, 3.6rem);
+  --text-hero: clamp(3.4rem, 2.3rem + 5.2vw, 6.8rem);
+  --text-rep: clamp(4.6rem, 3.3rem + 5.8vw, 8.8rem);
+
+  /* Uneven Spacing Scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 20px;
+  --sp-5: 32px;
+  --sp-6: 52px;
+  --sp-7: 84px;
+  --sp-8: 136px;
+  --sp-9: 220px;
+
+  /* Motion Tokens (zero overshoot anywhere) */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-inout: cubic-bezier(0.76, 0, 0.24, 1);
+  --ease-snap: cubic-bezier(0.5, 0, 0, 1);
+
+  --dur-micro: 160ms;
+  --dur-ui: 380ms;
+  --dur-trans: 700ms;
+  --dur-hero: 1400ms;
+
+  /* Layout */
+  --nav-h: 60px;
+  --max-measure: 60ch;
+}

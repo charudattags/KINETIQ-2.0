@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   addProfile,
   buildBackupPayload,
@@ -25,35 +24,21 @@ import {
   type SessionRecord,
   type UserProfile,
 } from '../sdk';
+import { DEFAULT_PALETTE } from '../ui/renderers/skeletonRenderer';
+import { navTabForScreen, NAV_TABS, type NavTabId, type ScreenId } from '../ui/router';
 import { effectiveMotionTier, useReducedMotionPreference } from '../ui/tier';
-import { BrandMark, IconAlert, IconMoon, IconPulse, IconSun } from './icons';
-import { NavDock, type ViewId } from './components/NavDock';
-import { ProfileSwitcher } from './components/ProfileSwitcher';
-import { SettingsSheet, type StudioSettings } from './components/SettingsSheet';
-import { LiveStudio, type LiveSummary, type PendingVideoSource } from './views/LiveStudio';
-import { SummaryView } from './views/SummaryView';
-import { ReplayStudio } from './views/ReplayStudio';
-import { PhysioView, type ChatMessage } from './views/PhysioView';
-import { ProgressView } from './views/ProgressView';
-import { TestLabView } from './views/TestLabView';
-import { PALETTES, THEME_SEEDS, motionTransition, springDefault, type ColorMode, type ThemeSeed } from './theme';
-
-const VIEW_ORDER: ViewId[] = ['live', 'summary', 'replay', 'physio', 'progress', 'testlab'];
-
-const variants = {
-  enter: (direction: number) => ({ x: direction * 52, opacity: 0, scale: 0.995 }),
-  center: { x: 0, opacity: 1, scale: 1 },
-  exit: (direction: number) => ({ x: direction * -38, opacity: 0, scale: 0.995 }),
-};
-
-function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
-  try {
-    const value = localStorage.getItem(key);
-    return allowed.includes(value as T) ? (value as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
+import { FilmGateTransition } from '../ui/components/FilmGateTransition';
+import { MareyNav } from '../ui/components/MareyNav';
+import { MarkBrand, MarkCross } from '../ui/components/Marks';
+import { SplashScreen } from '../screens/SplashScreen';
+import { HomeScreen } from '../screens/HomeScreen';
+import { WorkoutScreen, type LiveSummary, type PendingRunAction } from '../screens/WorkoutScreen';
+import { SummaryScreen } from '../screens/SummaryScreen';
+import { ReplayScreen } from '../screens/ReplayScreen';
+import { PhysioScreen, type ChatMessage } from '../screens/PhysioScreen';
+import { ProgressScreen } from '../screens/ProgressScreen';
+import { TestLabScreen } from '../screens/TestLabScreen';
+import { SettingsScreen, type StudioSettings } from '../screens/SettingsScreen';
 
 function download(name: string, content: string, type: string): void {
   const blob = new Blob([content], { type });
@@ -77,16 +62,15 @@ const emptySummary: LiveSummary = {
 };
 
 export default function App() {
-  const [view, setView] = useState<ViewId>('live');
-  const [direction, setDirection] = useState(1);
-  const [seed, setSeed] = useState<ThemeSeed>(() =>
-    readStored('marey.seed', ['mint', 'cobalt', 'coral', 'terracotta'], 'mint'),
-  );
-  const [mode, setMode] = useState<ColorMode>(() => readStored('marey.mode', ['dark', 'light'], 'dark'));
+  const [screen, setScreen] = useState<ScreenId>('splash');
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [profileId, setProfileId] = useState('');
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [newProfileName, setNewProfileName] = useState('');
+  const [newProfileTag, setNewProfileTag] = useState('Session log');
   const [allSessions, setAllSessions] = useState<SessionRecord[]>([]);
   const [booted, setBooted] = useState(false);
+
   const [exercise, setExercise] = useState<ExerciseId>('squat');
   const [rehab, setRehab] = useState(false);
   const [captures, setCaptures] = useState<CapturedRep[]>([]);
@@ -95,13 +79,11 @@ export default function App() {
   const [liveSummary, setLiveSummary] = useState<LiveSummary>(emptySummary);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [practiceNonce, setPracticeNonce] = useState(0);
-  const [insight, setInsight] = useState(false);
   const [storageError, setStorageError] = useState<EngineError | null>(null);
+  const [webglWarning, setWebglWarning] = useState(false);
   const [recordedClips, setRecordedClips] = useState<Array<{ id: string; label: string; clip: LandmarkClip }>>([]);
-  const [pendingClip, setPendingClip] = useState<LandmarkClip | null>(null);
-  const [pendingVideo, setPendingVideo] = useState<PendingVideoSource | null>(null);
+  const [pendingRun, setPendingRun] = useState<PendingRunAction | null>(null);
   const [studio, setStudio] = useState<StudioSettings>({
     angles: true,
     modelQuality: 'full',
@@ -141,34 +123,25 @@ export default function App() {
     };
   }, [agent]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('marey.seed', seed);
-      localStorage.setItem('marey.mode', mode);
-    } catch {
-      /* storage unavailable */
-    }
-  }, [seed, mode]);
-
   const profile = profiles.find((p) => p.id === profileId) ?? profiles[0];
   const sessions = useMemo(
     () => allSessions.filter((s) => s.userId === profile?.id),
     [allSessions, profile?.id],
   );
   const weekly = useMemo(() => summariseWeek(sessions), [sessions]);
-  const palette = PALETTES[seed];
 
-  const changeView = (next: ViewId) => {
-    if (next === view) return;
-    setDirection(VIEW_ORDER.indexOf(next) > VIEW_ORDER.indexOf(view) ? 1 : -1);
-    setView(next);
-    if (next === 'physio') setInsight(false);
+  const navigate = (next: ScreenId) => {
+    setProfileMenuOpen(false);
+    setScreen(next);
+  };
+
+  const handleNavTab = (tab: NavTabId) => {
+    navigate(tab);
   };
 
   const handleCapture = useCallback((capture: CapturedRep) => {
     setCaptures((prev) => [capture, ...prev].slice(0, 16));
     setActiveCapture(capture);
-    setInsight(true);
   }, []);
 
   const handleSaveSession = useCallback(
@@ -181,7 +154,7 @@ export default function App() {
 
   const handleSessionComplete = (session: SessionRecord) => {
     setSummarySession(session);
-    changeView('summary');
+    navigate('summary');
   };
 
   const handleAddProfile = async (name: string, tag: string) => {
@@ -190,7 +163,7 @@ export default function App() {
       id,
       name,
       tag,
-      note: 'Added from the assessment studio.',
+      note: 'Added from MAREY studio.',
       kind: 'guest',
       createdAt: new Date().toISOString(),
     });
@@ -279,259 +252,347 @@ export default function App() {
 
   const openQuestion = (question: string) => {
     setPendingQuestion(question);
-    changeView('physio');
+    navigate('physio');
   };
+
+  const handleWebglError = useCallback(() => setWebglWarning(true), []);
 
   if (!booted || !profile) {
     return (
-      <div className="boot">
-        <span className="boot-mark">
-          <BrandMark size={44} />
-        </span>
-        <span className="boot-text">Loading MAREY studio</span>
-        <span className="boot-bar" />
+      <div className="marey-shell" style={{ justifyContent: 'center', alignItems: 'center' }}>
+        <span className="eyebrow">Initializing MAREY</span>
       </div>
     );
   }
 
-  return (
-    <div className="app" data-seed={seed} data-mode={mode}>
-      <div className="ambient" aria-hidden />
+  if (screen === 'splash') {
+    return (
+      <div className="marey-shell">
+        <SplashScreen
+          tier={activeTier}
+          latestCapture={activeCapture}
+          onEnter={() => navigate('home')}
+          onQuickMeasure={() => {
+            setPendingRun({ kind: 'camera' });
+            navigate('workout');
+          }}
+          onWebglError={handleWebglError}
+        />
+        <footer className="marey-footer">
+          <span>{DISCLAIMER}</span>
+          <span>On-device only · Zero cloud video</span>
+        </footer>
+      </div>
+    );
+  }
 
-      <header className="topbar">
-        <button type="button" className="brand" onClick={() => changeView('live')}>
-          <span className="brand-mark">
-            <BrandMark size={30} />
-          </span>
-          <span className="brand-name">MAREY</span>
-          <span className="brand-tag mono">ON-DEVICE SDK</span>
+  const activeTab = navTabForScreen(screen);
+  const currentTabLabel = NAV_TABS.find((t) => t.id === activeTab)?.label ?? screen;
+
+  return (
+    <div className="marey-shell">
+      <FilmGateTransition
+        transitionKey={screen}
+        tier={screen === 'workout' ? 'minimal' : activeTier}
+        label={currentTabLabel}
+      />
+
+      <header className="marey-topbar">
+        <button type="button" className="brand-mark-btn" onClick={() => navigate('home')}>
+          <MarkBrand size={26} />
+          <span className="brand-word">MAREY</span>
+          <span className="brand-meta">On-device SDK</span>
         </button>
 
-        <div className="topbar-right">
-          <div className="seed-switch" role="group" aria-label="Theme seed">
-            {THEME_SEEDS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`seed-dot ${seed === item.id ? 'is-active' : ''}`}
-                style={{ background: item.primary }}
-                onClick={() => setSeed(item.id)}
-                aria-label={item.label}
-                aria-pressed={seed === item.id}
-                title={item.label}
-              />
-            ))}
-          </div>
+        <MareyNav active={activeTab} onSelect={handleNavTab} />
+
+        <div className="topbar-actions">
           <button
             type="button"
-            className="icon-pill"
-            onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
-            aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title="Appearance"
+            className="profile-trigger"
+            onClick={() => setProfileMenuOpen((v) => !v)}
+            aria-expanded={profileMenuOpen}
           >
-            {mode === 'dark' ? <IconSun size={17} /> : <IconMoon size={17} />}
+            <span>{profile.name}</span>
           </button>
-          <span className="topbar-divider" />
-          <ProfileSwitcher
-            profiles={profiles}
-            activeId={profile.id}
-            onSelect={setProfileId}
-            onAdd={handleAddProfile}
-            onDelete={handleDeleteProfile}
-          />
         </div>
+
+        {profileMenuOpen && (
+          <div className="profile-popover" role="dialog" aria-label="Switch tester profile">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="eyebrow">Testers ({profiles.length})</span>
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ minWidth: 44, justifyContent: 'center' }}
+                aria-label="Close tester switcher"
+                onClick={() => setProfileMenuOpen(false)}
+              >
+                <MarkCross size={15} />
+              </button>
+            </div>
+            <div style={{ display: 'grid', gap: 'var(--sp-2)' }}>
+              {profiles.map((p) => (
+                <div key={p.id} style={{ display: 'flex', gap: 'var(--sp-2)' }}>
+                  <button
+                    type="button"
+                    className={`btn-outline ${p.id === profile.id ? 'is-active' : ''}`}
+                    style={{ flex: 1, justifyContent: 'space-between' }}
+                    onClick={() => {
+                      setProfileId(p.id);
+                      setProfileMenuOpen(false);
+                    }}
+                  >
+                    <span>{p.name}</span>
+                    <span className="ash" style={{ fontSize: '0.78rem' }}>
+                      {p.tag}
+                    </span>
+                  </button>
+                  {profiles.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      style={{ minWidth: 44, justifyContent: 'center' }}
+                      aria-label={`Delete ${p.name}`}
+                      onClick={() => void handleDeleteProfile(p.id)}
+                    >
+                      <MarkCross size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <form
+              style={{ display: 'grid', gap: 'var(--sp-2)', paddingTop: 'var(--sp-2)', borderTop: '1px solid var(--rule)' }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newProfileName.trim()) return;
+                void handleAddProfile(newProfileName.trim(), newProfileTag.trim() || 'Session log');
+                setNewProfileName('');
+                setProfileMenuOpen(false);
+              }}
+            >
+              <input
+                className="field-input"
+                value={newProfileName}
+                onChange={(e) => setNewProfileName(e.target.value)}
+                placeholder="New tester name"
+                aria-label="New tester name"
+              />
+              <input
+                className="field-input"
+                value={newProfileTag}
+                onChange={(e) => setNewProfileTag(e.target.value)}
+                placeholder="Focus tag"
+                aria-label="Focus tag"
+              />
+              <button type="submit" className="btn-primary" disabled={!newProfileName.trim()}>
+                Create tester
+              </button>
+            </form>
+          </div>
+        )}
       </header>
 
-      {storageError && (
-        <div
-          className="inline-alert"
-          role="alert"
-          style={{
-            position: 'fixed',
-            top: 'calc(var(--topbar-h) + 8px)',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 40,
-            maxWidth: 640,
-          }}
-        >
-          <IconAlert size={16} />
-          <span>
-            <strong>{storageError.title}:</strong> {storageError.message}
-          </span>
-          <button type="button" className="link-btn" onClick={() => handleExport('json')}>
-            Export backup
-          </button>
+      {(storageError || webglWarning) && (
+        <div className="plate-page" style={{ paddingBottom: 0 }}>
+          {storageError && (
+            <div className="alert-strip" role="alert" style={{ marginBottom: 'var(--sp-3)' }}>
+              <span>
+                <strong>{storageError.title}:</strong> {storageError.message}
+              </span>
+              <button type="button" className="btn-secondary" onClick={() => handleExport('json')}>
+                Export JSON backup
+              </button>
+            </div>
+          )}
+          {webglWarning && (
+            <div className="alert-strip" role="status">
+              <span>
+                <strong>WebGL unavailable (WEBGL_UNAVAILABLE):</strong> 3D view disabled; 2D motion-study plates remain active.
+              </span>
+              <button type="button" className="btn-secondary" onClick={() => setWebglWarning(false)}>
+                Dismiss
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      <main className="app-main">
-        <AnimatePresence mode="wait" custom={direction} initial={false}>
-          <motion.div
-            key={view}
-            className="view-host"
-            custom={direction}
-            variants={variants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            transition={motionTransition(springDefault, reducedMotion)}
-          >
-            {view === 'live' && (
-              <LiveStudio
-                profile={profile}
-                exercise={exercise}
-                onExercise={setExercise}
-                rehab={rehab}
-                onRehab={setRehab}
-                palette={palette}
-                activeCapture={activeCapture}
-                onCapture={handleCapture}
-                onInspect={(capture) => {
-                  setActiveCapture(capture);
-                  changeView('replay');
-                }}
-                onAsk={openQuestion}
-                onSaveSession={handleSaveSession}
-                onSessionComplete={handleSessionComplete}
-                onSummary={setLiveSummary}
-                onOpenSettings={() => setSettingsOpen(true)}
-                onOpenTestLab={() => changeView('testlab')}
-                onSaveClip={handleSaveClip}
-                pendingClip={pendingClip}
-                onPendingClipConsumed={() => setPendingClip(null)}
-                pendingVideo={pendingVideo}
-                onPendingVideoConsumed={() => setPendingVideo(null)}
-                angles={studio.angles}
-                skeletonStyle={studio.skeletonStyle}
-                modelQuality={studio.modelQuality}
-                motionTier={activeTier}
-                bestHistoricalScore={weekly.bestScore}
-                forceGhost={practiceNonce}
-                onAngles={(value) => setStudio((prev) => ({ ...prev, angles: value }))}
-                onStyle={(skeletonStyle) => setStudio((prev) => ({ ...prev, skeletonStyle }))}
-                onModelQuality={(modelQuality) => setStudio((prev) => ({ ...prev, modelQuality }))}
-                onTierChange={(motionTier) => setStudio((prev) => ({ ...prev, motionTier }))}
-              />
-            )}
-            {view === 'summary' && (
-              <SummaryView
-                session={summarySession ?? sessions[sessions.length - 1] ?? null}
-                captures={captures}
-                accent={palette.primary}
-                faultColor={palette.fault}
-                onStartLive={() => changeView('live')}
-                onInspectCapture={(capture) => {
-                  setActiveCapture(capture);
-                  changeView('replay');
-                }}
-                onOpenProgress={() => changeView('progress')}
-                onAsk={openQuestion}
-              />
-            )}
-            {view === 'replay' && (
-              <ReplayStudio
-                capture={activeCapture}
-                captures={captures}
-                palette={palette}
-                profile={profile}
-                onSelect={setActiveCapture}
-                onDemo={handleDemo}
-                onAsk={openQuestion}
-                onPractice={() => {
-                  setPracticeNonce((n) => n + 1);
-                  changeView('live');
-                }}
-              />
-            )}
-            {view === 'physio' && (
-              <PhysioView
-                agent={agent}
-                profile={profile}
-                context={physioContext}
-                messages={messages}
-                setMessages={setMessages}
-                pendingQuestion={pendingQuestion}
-                onPendingHandled={() => setPendingQuestion(null)}
-                capture={activeCapture}
-                lastRep={liveSummary.lastRep}
-                exercise={exercise}
-                rehab={rehab}
-                onInspect={(capture) => {
-                  setActiveCapture(capture);
-                  changeView('replay');
-                }}
-                onOpenSettings={() => setSettingsOpen(true)}
-                weeklyAccuracy={weekly.accuracy}
-                weeklySessions={weekly.sessions}
-              />
-            )}
-            {view === 'progress' && (
-              <ProgressView
-                profile={profile}
-                profiles={profiles}
-                sessions={sessions}
-                allSessions={allSessions}
-                weekly={weekly}
-                accent={palette.primary}
-                onSelectProfile={setProfileId}
-                onOpenSummary={(session) => {
-                  setSummarySession(session);
-                  changeView('summary');
-                }}
-                onExport={handleExport}
-                onImportBackup={handleRestoreBackup}
-                onAddTester={(name) => void handleAddProfile(name, 'Live testing')}
-              />
-            )}
-            {view === 'testlab' && (
-              <TestLabView
-                recordedClips={recordedClips}
-                onPlayClipInLive={(clip) => {
-                  setPendingClip(clip);
-                  changeView('live');
-                }}
-                onAnalyzeVideoInLive={(source, exerciseId, note) => {
-                  setPendingVideo({ source, exerciseId, note });
-                  changeView('live');
-                }}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
+      <main className="marey-main">
+        {screen === 'home' && (
+          <HomeScreen
+            profile={profile}
+            exercise={exercise}
+            rehab={rehab}
+            weekly={weekly}
+            latestSession={sessions[sessions.length - 1] ?? null}
+            onExercise={setExercise}
+            onRehab={setRehab}
+            onStartCamera={() => {
+              setPendingRun({ kind: 'camera' });
+              navigate('workout');
+            }}
+            onStartSimulated={() => {
+              setPendingRun({ kind: 'simulated' });
+              navigate('workout');
+            }}
+            onStartVideoFile={(file) => {
+              setPendingRun({ kind: 'video', videoSource: file, exerciseId: exercise, note: file.name });
+              navigate('workout');
+            }}
+            onRunReferenceVideo={() => {
+              setPendingRun({
+                kind: 'video',
+                videoSource: '/reference/videos/squat-demo.webm',
+                exerciseId: 'squat',
+                note: 'CC-BY Squat Demo',
+              });
+              navigate('workout');
+            }}
+            onOpenProgress={() => navigate('progress')}
+          />
+        )}
+
+        {(screen === 'workout' || screen === 'calibration') && (
+          <WorkoutScreen
+            profile={profile}
+            exercise={exercise}
+            onExercise={setExercise}
+            rehab={rehab}
+            onRehab={setRehab}
+            palette={DEFAULT_PALETTE}
+            activeCapture={activeCapture}
+            onCapture={handleCapture}
+            onInspect={(capture) => {
+              setActiveCapture(capture);
+              navigate('replay');
+            }}
+            onAsk={openQuestion}
+            onSaveSession={handleSaveSession}
+            onSessionComplete={handleSessionComplete}
+            onSummary={setLiveSummary}
+            onOpenSettings={() => navigate('settings')}
+            onOpenTestLab={() => navigate('testlab')}
+            onSaveClip={handleSaveClip}
+            pendingRun={pendingRun}
+            onPendingRunConsumed={() => setPendingRun(null)}
+            angles={studio.angles}
+            skeletonStyle={studio.skeletonStyle}
+            modelQuality={studio.modelQuality}
+            motionTier={activeTier}
+            bestHistoricalScore={weekly.bestScore}
+            forceGhost={practiceNonce}
+            onAngles={(value) => setStudio((prev) => ({ ...prev, angles: value }))}
+            onModelQuality={(modelQuality) => setStudio((prev) => ({ ...prev, modelQuality }))}
+            onTierChange={(motionTier) => setStudio((prev) => ({ ...prev, motionTier }))}
+          />
+        )}
+
+        {screen === 'summary' && (
+          <SummaryScreen
+            session={summarySession ?? sessions[sessions.length - 1] ?? null}
+            captures={captures}
+            tier={activeTier}
+            onStartMeasure={() => navigate('workout')}
+            onInspectCapture={(capture) => {
+              setActiveCapture(capture);
+              navigate('replay');
+            }}
+            onOpenProgress={() => navigate('progress')}
+            onAsk={openQuestion}
+            onWebglError={handleWebglError}
+          />
+        )}
+
+        {screen === 'replay' && (
+          <ReplayScreen
+            capture={activeCapture}
+            captures={captures}
+            palette={DEFAULT_PALETTE}
+            profile={profile}
+            onSelect={setActiveCapture}
+            onDemo={handleDemo}
+            onAsk={openQuestion}
+            onPractice={() => {
+              setPracticeNonce((n) => n + 1);
+              navigate('workout');
+            }}
+          />
+        )}
+
+        {screen === 'physio' && (
+          <PhysioScreen
+            agent={agent}
+            profile={profile}
+            context={physioContext}
+            messages={messages}
+            setMessages={setMessages}
+            pendingQuestion={pendingQuestion}
+            onPendingHandled={() => setPendingQuestion(null)}
+            capture={activeCapture}
+            lastRep={liveSummary.lastRep}
+            rehab={rehab}
+            onInspect={(capture) => {
+              setActiveCapture(capture);
+              navigate('replay');
+            }}
+            onOpenSettings={() => navigate('settings')}
+            weeklyAccuracy={weekly.accuracy}
+            weeklySessions={weekly.sessions}
+          />
+        )}
+
+        {screen === 'progress' && (
+          <ProgressScreen
+            profile={profile}
+            profiles={profiles}
+            sessions={sessions}
+            allSessions={allSessions}
+            weekly={weekly}
+            onSelectProfile={setProfileId}
+            onOpenSummary={(session) => {
+              setSummarySession(session);
+              navigate('summary');
+            }}
+            onOpenPhysio={() => navigate('physio')}
+            onExport={handleExport}
+            onImportBackup={handleRestoreBackup}
+            onAddTester={(name) => void handleAddProfile(name, 'Session log')}
+          />
+        )}
+
+        {screen === 'testlab' && (
+          <TestLabScreen
+            recordedClips={recordedClips}
+            onPlayClipInLive={(clip) => {
+              setPendingRun({ kind: 'clip', clip });
+              navigate('workout');
+            }}
+            onAnalyzeVideoInLive={(source, exId, note) => {
+              setPendingRun({ kind: 'video', videoSource: source, exerciseId: exId, note });
+              navigate('workout');
+            }}
+          />
+        )}
+
+        {screen === 'settings' && (
+          <SettingsScreen
+            agent={agent}
+            settings={studio}
+            onSettings={(patch) => setStudio((prev) => ({ ...prev, ...patch }))}
+            onSaved={() => setLlmReady(agent.llmEnabled)}
+            onRestoreBackup={handleRestoreBackup}
+            onClearData={handleClearData}
+          />
+        )}
       </main>
 
-      <NavDock view={view} onChange={changeView} insight={insight} />
-
-      <SettingsSheet
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        agent={agent}
-        settings={studio}
-        onSettings={(patch) => setStudio((prev) => ({ ...prev, ...patch }))}
-        onSaved={() => setLlmReady(agent.llmEnabled)}
-        onRestoreBackup={handleRestoreBackup}
-        onClearData={handleClearData}
-      />
-
-      <div className={`agent-status ${llmReady ? 'is-online' : ''}`}>
-        <IconPulse size={13} />
-        {llmReady ? 'Hybrid agent online' : 'On-device only'}
-      </div>
-
-      <footer
-        className="tiny muted"
-        style={{
-          position: 'fixed',
-          bottom: 4,
-          left: 16,
-          zIndex: 15,
-          maxWidth: '55vw',
-          pointerEvents: 'none',
-          opacity: 0.78,
-        }}
-      >
-        {DISCLAIMER}
+      <footer className="marey-footer">
+        <span>{DISCLAIMER}</span>
+        <span>
+          {llmReady ? 'Hybrid coach online' : 'On-device only'} · Video never leaves browser
+        </span>
       </footer>
     </div>
   );

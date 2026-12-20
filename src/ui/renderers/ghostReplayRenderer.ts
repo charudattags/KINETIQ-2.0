@@ -41,8 +41,6 @@ function rgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-const HEAD_POINT: V3 = { x: 0, y: 0, z: 0 };
-
 function centroidWorld(lms: Landmark[], indices: number[]): V3 {
   let x = 0;
   let y = 0;
@@ -145,11 +143,11 @@ export class GhostReplayRenderer {
     return { x: q.x, y: q.y };
   }
 
-  private drawFloor(cam: CameraTransform): void {
+  private drawFloor(cam: CameraTransform, boneColor: string): void {
     const ctx = this.ctx;
     const y = 0;
     ctx.save();
-    ctx.strokeStyle = rgba('#6CE5E8', 0.06);
+    ctx.strokeStyle = rgba(boneColor, 0.08);
     ctx.lineWidth = 1;
     for (let i = -6; i <= 6; i++) {
       const p1 = this.project({ x: i * 0.35, y, z: -1.6 }, cam);
@@ -167,18 +165,6 @@ export class GhostReplayRenderer {
       ctx.lineTo(p2.x, p2.y);
       ctx.stroke();
     }
-    const left = this.project({ x: -0.42, y: 0.005, z: -0.02 }, cam);
-    const right = this.project({ x: 0.42, y: 0.005, z: -0.02 }, cam);
-    const grad = ctx.createRadialGradient(left.x, left.y, 4, left.x, left.y, 260);
-    grad.addColorStop(0, rgba('#A6F77B', 0.05));
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.width, this.height);
-    ctx.strokeStyle = rgba('#A6F77B', 0.12);
-    ctx.beginPath();
-    ctx.moveTo(left.x, left.y);
-    ctx.lineTo(right.x, right.y);
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -188,48 +174,46 @@ export class GhostReplayRenderer {
     color: string,
     alpha: number,
     width: number,
-    glow: number,
+    dashed: boolean,
     joints: number[] = [],
-    jointColor = color,
   ): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = rgba(color, alpha);
+    ctx.lineWidth = width;
+    ctx.setLineDash(dashed ? [5, 4] : []);
     for (const [a, b] of BONES) {
       const pa = this.project(get(lms, a), cam);
       const pb = this.project(get(lms, b), cam);
-      ctx.strokeStyle = rgba(color, alpha);
-      ctx.lineWidth = width;
-      if (glow > 0) {
-        ctx.shadowColor = rgba(color, 0.6);
-        ctx.shadowBlur = glow;
-      } else {
-        ctx.shadowBlur = 0;
-      }
       ctx.beginPath();
       ctx.moveTo(pa.x, pa.y);
       ctx.lineTo(pb.x, pb.y);
       ctx.stroke();
     }
-    ctx.shadowBlur = 0;
+    ctx.setLineDash([]);
     for (const i of joints) {
       const p = this.project(get(lms, i), cam);
+      const arm = 4;
+      ctx.strokeStyle = rgba(color, Math.min(1, alpha + 0.35));
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(3.4, width * 0.62), 0, Math.PI * 2);
-      ctx.fillStyle = rgba(jointColor, Math.min(1, alpha + 0.45));
-      ctx.fill();
-    }
-    if (joints.length) {
-      const head = this.project(get(lms, 0), cam);
-      ctx.beginPath();
-      ctx.arc(head.x, head.y, Math.max(4, width * 0.6), 0, Math.PI * 2);
-      ctx.fillStyle = rgba(jointColor, Math.min(1, alpha + 0.4));
-      ctx.fill();
+      if (dashed) {
+        ctx.moveTo(p.x - arm, p.y - arm);
+        ctx.lineTo(p.x + arm, p.y + arm);
+        ctx.moveTo(p.x + arm, p.y - arm);
+        ctx.lineTo(p.x - arm, p.y + arm);
+      } else {
+        ctx.moveTo(p.x - arm, p.y);
+        ctx.lineTo(p.x + arm, p.y);
+        ctx.moveTo(p.x, p.y - arm);
+        ctx.lineTo(p.x, p.y + arm);
+      }
+      ctx.stroke();
     }
     ctx.restore();
   }
 
-  /** Joint indices that belong to the primary fault. */
   faultJoints(plan: CorrectionPlan): number[] {
     const f = plan.faults;
     const joints: number[] = [];
@@ -287,72 +271,64 @@ export class GhostReplayRenderer {
     ctx.clearRect(0, 0, this.width, this.height);
 
     const { camera, recorded, corrected, plan, mode, accent, faultColor, secondary } = opts;
-    this.drawFloor(camera);
-
-    const ankle = this.project(get(recorded, 27), camera);
-    const grad = ctx.createRadialGradient(ankle.x, ankle.y, 2, ankle.x, ankle.y, 130);
-    grad.addColorStop(0, 'rgba(0,0,0,0.4)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.width, this.height);
+    this.drawFloor(camera, accent);
 
     const faultJoints = this.faultJoints(plan);
-    const scale = clamp(camera.scale / 420, 0.7, 1.6);
+    const scale = clamp(camera.scale / 420, 0.8, 1.4);
 
     if (mode === 'full') {
-      this.skeleton(corrected, camera, accent, 0.34, 7 * scale, 12, faultJoints, accent);
-      this.skeleton(recorded, camera, faultColor, 0.5, 5.4 * scale, 8, faultJoints, faultColor);
+      // Corrected target in solid bone, recorded faulted trajectory in dashed signal
+      this.skeleton(corrected, camera, accent, 0.72, 1.8 * scale, false, faultJoints);
+      this.skeleton(recorded, camera, faultColor, 0.88, 1.8 * scale, true, faultJoints);
     } else {
-      this.skeleton(recorded, camera, '#94A6AE', 0.2, 6 * scale, 0, []);
+      this.skeleton(recorded, camera, secondary, 0.3, 1.2 * scale, false, []);
       ctx.save();
-      ctx.lineCap = 'round';
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = rgba(faultColor, 0.92);
+      ctx.lineWidth = 2.0 * scale;
+      ctx.setLineDash([6, 4]);
       for (const [a, b] of this.chainBones(plan)) {
         const pa = this.project(get(recorded, a), camera);
         const pb = this.project(get(recorded, b), camera);
-        ctx.strokeStyle = rgba(faultColor, 0.85);
-        ctx.lineWidth = 6.4 * scale;
-        ctx.shadowColor = rgba(faultColor, 0.55);
-        ctx.shadowBlur = 18;
-        ctx.beginPath();
-        ctx.moveTo(pa.x, pa.y);
-        ctx.lineTo(pb.x, pb.y);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      ctx.save();
-      ctx.lineCap = 'round';
-      for (const [a, b] of this.chainBones(plan)) {
-        const pa = this.project(get(corrected, a), camera);
-        const pb = this.project(get(corrected, b), camera);
-        ctx.strokeStyle = rgba(accent, 0.92);
-        ctx.lineWidth = 3.2 * scale;
-        ctx.setLineDash([7, 6]);
         ctx.beginPath();
         ctx.moveTo(pa.x, pa.y);
         ctx.lineTo(pb.x, pb.y);
         ctx.stroke();
       }
       ctx.setLineDash([]);
+      ctx.strokeStyle = rgba(accent, 0.94);
+      ctx.lineWidth = 1.8 * scale;
+      for (const [a, b] of this.chainBones(plan)) {
+        const pa = this.project(get(corrected, a), camera);
+        const pb = this.project(get(corrected, b), camera);
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      }
       ctx.restore();
 
       for (const i of faultJoints) {
         const p = this.project(get(recorded, i), camera);
         const q = this.project(get(corrected, i), camera);
-        const pulse = 0.6 + Math.sin(opts.playheadSec * 5 + i) * 0.4;
+        ctx.save();
+        ctx.strokeStyle = rgba(faultColor, 0.95);
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 4.5 * scale, 0, Math.PI * 2);
-        ctx.fillStyle = rgba(faultColor, 0.95);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, (7 + pulse * 6) * scale, 0, Math.PI * 2);
-        ctx.strokeStyle = rgba(faultColor, 0.28 * pulse);
-        ctx.lineWidth = 2;
+        ctx.moveTo(p.x - 4, p.y - 4);
+        ctx.lineTo(p.x + 4, p.y + 4);
+        ctx.moveTo(p.x + 4, p.y - 4);
+        ctx.lineTo(p.x - 4, p.y + 4);
         ctx.stroke();
+
+        ctx.strokeStyle = rgba(accent, 0.95);
         ctx.beginPath();
-        ctx.arc(q.x, q.y, 4 * scale, 0, Math.PI * 2);
-        ctx.fillStyle = rgba(accent, 0.95);
-        ctx.fill();
+        ctx.moveTo(q.x - 4, q.y);
+        ctx.lineTo(q.x + 4, q.y);
+        ctx.moveTo(q.x, q.y - 4);
+        ctx.lineTo(q.x, q.y + 4);
+        ctx.stroke();
+        ctx.restore();
       }
 
       if (opts.showArc) {
@@ -363,37 +339,29 @@ export class GhostReplayRenderer {
             : 25;
         const from = this.project(get(recorded, joint), camera);
         const to = this.project(get(corrected, joint), camera);
-        const mx = (from.x + to.x) / 2 + 26;
-        const my = (from.y + to.y) / 2 - 42;
+        const mx = (from.x + to.x) / 2 + 24;
+        const my = (from.y + to.y) / 2 - 36;
         ctx.save();
-        ctx.strokeStyle = rgba(secondary, 0.85);
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([4, 5]);
+        ctx.strokeStyle = rgba(accent, 0.72);
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([3, 4]);
         ctx.beginPath();
         ctx.moveTo(from.x, from.y);
         ctx.quadraticCurveTo(mx, my, to.x, to.y);
         ctx.stroke();
         ctx.setLineDash([]);
-        const angle = Math.atan2(to.y - my, to.x - mx);
-        ctx.beginPath();
-        ctx.moveTo(to.x, to.y);
-        ctx.lineTo(to.x - Math.cos(angle - 0.4) * 11, to.y - Math.sin(angle - 0.4) * 11);
-        ctx.lineTo(to.x - Math.cos(angle + 0.4) * 11, to.y - Math.sin(angle + 0.4) * 11);
-        ctx.closePath();
-        ctx.fillStyle = rgba(secondary, 0.9);
-        ctx.fill();
         ctx.restore();
 
         if (opts.label) {
-          ctx.font = '600 13px "JetBrains Mono", monospace';
-          const w = ctx.measureText(opts.label).width + 18;
-          ctx.fillStyle = 'rgba(10,14,16,0.78)';
-          ctx.beginPath();
-          ctx.roundRect(to.x + 12, to.y - 34, w, 24, 8);
-          ctx.fill();
-          ctx.fillStyle = rgba(secondary, 0.95);
+          ctx.font = '500 12px "JetBrains Mono", monospace';
+          const w = ctx.measureText(opts.label).width + 16;
+          ctx.fillStyle = '#0C0D0A';
+          ctx.fillRect(to.x + 12, to.y - 30, w, 22);
+          ctx.strokeStyle = rgba(accent, 0.35);
+          ctx.strokeRect(to.x + 12, to.y - 30, w, 22);
+          ctx.fillStyle = accent;
           ctx.textBaseline = 'middle';
-          ctx.fillText(opts.label, to.x + 21, to.y - 21);
+          ctx.fillText(opts.label, to.x + 20, to.y - 19);
         }
       }
     }
@@ -402,15 +370,14 @@ export class GhostReplayRenderer {
   drawTimecode(text: string, sub: string): void {
     const ctx = this.ctx;
     ctx.save();
-    ctx.font = '500 12px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(242,246,245,0.42)';
-    ctx.fillText(text, 24, this.height - 30);
-    ctx.fillStyle = 'rgba(166,247,123,0.6)';
-    ctx.fillText(sub, 24, this.height - 12);
+    ctx.font = '500 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = 'rgba(232, 227, 214, 0.6)';
+    ctx.fillText(text, 20, this.height - 28);
+    ctx.fillStyle = 'rgba(140, 137, 127, 0.9)';
+    ctx.fillText(sub, 20, this.height - 12);
     ctx.restore();
   }
 }
 
-export { HEAD_POINT };
 export const replayLerp = lerp;
 export const replayClamp = clamp;

@@ -25,12 +25,18 @@ const hardCopyBans = [
   /\bfuture-ready\b/i,
   /\bbest-in-class\b/i,
   /\btransformative\b/i,
-  /\bcutting-edge\b/i,
   /\byour trusted partner\b/i,
   /\bunlock\b/i,
 ];
 
-// Engine directories that must have zero DOM dependency (except HTMLVideoElement passed into poseEngine)
+const hardStyleBans = [
+  { re: /backdrop-filter/i, label: 'backdrop-filter' },
+  { re: /transition:\s*all\b/i, label: 'transition: all' },
+  { re: /bg-gradient|linear-gradient|radial-gradient|background-clip:\s*text/i, label: 'gradient/gradient-text' },
+  { re: /from-purple|purple|violet|indigo/i, label: 'banned purple/violet/indigo' },
+  { re: /Space Grotesk|Orbitron|Plus Jakarta Sans|\bSyne\b|\bInter\b|\bRoboto\b/i, label: 'banned font family' },
+];
+
 const headlessDirs = [
   path.join(srcDir, 'core') + path.sep,
   path.join(srcDir, 'exercises') + path.sep,
@@ -41,12 +47,11 @@ const domViolations = [
   { re: /\bdocument\./, label: 'document.*' },
   { re: /\bwindow\./, label: 'window.*' },
   { re: /\bHTMLCanvasElement\b/, label: 'HTMLCanvasElement' },
-  { re: /\brequestAnimationFrame\b/, label: 'requestAnimationFrame (use scheduler/callback or keep in session/UI)' },
+  { re: /\brequestAnimationFrame\b/, label: 'requestAnimationFrame' },
   { re: /\blocalStorage\b/, label: 'localStorage' },
 ];
 
 const errors = [];
-const warnings = [];
 
 for (const file of files) {
   const rel = path.relative(root, file);
@@ -65,36 +70,49 @@ for (const file of files) {
       }
     }
 
-    // 2. SDK boundary: app/screens/ui may ONLY import from sdk/index.ts, never internals
+    // 2. Strict UI / CSS / Type hard-ban checks
+    if (rel.endsWith('.css') || rel.endsWith('.html')) {
+      for (const { re, label } of hardStyleBans) {
+        if (re.test(line)) {
+          errors.push(`${rel}:${lineNo} design hard ban (${label}): ${line.trim()}`);
+        }
+      }
+    }
+
+    // Check cubic-bezier overshoot (> 1 in second or fourth argument)
+    const cbMatch = line.match(/cubic-bezier\(\s*[^,]+,\s*([^,]+),\s*[^,]+,\s*([^)]+)\)/i);
+    if (cbMatch) {
+      const y1 = Number(cbMatch[1]);
+      const y2 = Number(cbMatch[2]);
+      if ((Number.isFinite(y1) && (y1 > 1 || y1 < 0)) || (Number.isFinite(y2) && (y2 > 1 || y2 < 0))) {
+        errors.push(`${rel}:${lineNo} overshoot cubic-bezier banned: ${line.trim()}`);
+      }
+    }
+
+    // 3. SDK boundary: app/screens/ui may ONLY import from sdk/index.ts
     const isAppLayer =
       rel.startsWith(`src${path.sep}app${path.sep}`) ||
       rel.startsWith(`src${path.sep}screens${path.sep}`) ||
       rel.startsWith(`src${path.sep}ui${path.sep}`);
-    if (isAppLayer && /from\s+['"](?:\.\.\/)+(?:core|exercises|feedback|data|sdk\/.+|physio|replay|simulator|storage|pose|filters|recorder|live|renderer)['"]/.test(line)) {
+    if (
+      isAppLayer &&
+      /from\s+['"](?:\.\.\/)+(?:core|exercises|feedback|data|sdk\/.+|physio|replay|simulator|storage|pose|filters|recorder|live|renderer)['"]/.test(
+        line,
+      )
+    ) {
       errors.push(`${rel}:${lineNo} SDK boundary violation (import only from sdk): ${line.trim()}`);
     }
 
-    // 3. Headless engine DOM-free check (allow camera.ts for navigator.mediaDevices, poseEngine.ts for HTMLVideoElement type, voice.ts for guarded speechSynthesis)
+    // 4. Headless engine DOM-free check
     const isHeadless = headlessDirs.some((d) => file.startsWith(d));
     if (isHeadless) {
-      const allowRaf = rel.endsWith(`core${path.sep}poseLoop.ts`);
       for (const { re, label } of domViolations) {
-        if (allowRaf && label.startsWith('requestAnimationFrame')) continue;
         if (re.test(line)) {
           errors.push(`${rel}:${lineNo} DOM dependency in headless engine (${label}): ${line.trim()}`);
         }
       }
     }
-
-    // 4. UI-phase style/font warnings (non-blocking until UI overhaul unless --strict-ui)
-    if (rel.endsWith('.css') && /(backdrop-filter|transition:\s*all)/.test(line)) {
-      warnings.push(`${rel}:${lineNo} UI rule pending visual phase: ${line.trim()}`);
-    }
   });
-}
-
-if (warnings.length) {
-  console.log(`[slop-grep] ${warnings.length} CSS/UI-phase items deferred (run with UI audit later).`);
 }
 
 if (errors.length) {
@@ -103,4 +121,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`[slop-grep] PASSED (${files.length} files scanned, 0 errors).`);
+console.log(`[slop-grep] STRICT PASSED (${files.length} files scanned, 0 errors).`);

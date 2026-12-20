@@ -1,0 +1,655 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  EXERCISE_BY_ID,
+  EXERCISES,
+  type CapturedRep,
+  type ExerciseId,
+  type FaultCode,
+  type LandmarkClip,
+  type Metrics,
+  type MotionTier,
+  type RepResult,
+  type SessionRecord,
+  type StoredRepSummary,
+  type UserProfile,
+} from '../sdk';
+import { useLiveSession } from '../app/hooks/useLiveSession';
+import type { Palette, SkeletonStyle } from '../ui/renderers/skeletonRenderer';
+import { runCalibrationLockReveal } from '../ui/motion';
+import { HoldStopButton } from '../ui/components/HoldStopButton';
+import { MarkArrow, MarkCross, MarkTarget, MarkTick } from '../ui/components/Marks';
+
+export interface LiveSummary {
+  reps: number;
+  goodReps: number;
+  avgRom: number;
+  dominantFault: FaultCode | null;
+  exerciseId: ExerciseId;
+  lastRep: RepResult | null;
+}
+
+export interface PendingRunAction {
+  kind: 'camera' | 'simulated' | 'clip' | 'video';
+  clip?: LandmarkClip;
+  videoSource?: File | string;
+  exerciseId?: ExerciseId;
+  note?: string;
+}
+
+interface WorkoutScreenProps {
+  profile: UserProfile;
+  exercise: ExerciseId;
+  onExercise: (id: ExerciseId) => void;
+  rehab: boolean;
+  onRehab: (value: boolean) => void;
+  palette: Palette;
+  activeCapture: CapturedRep | null;
+  onCapture: (capture: CapturedRep) => void;
+  onInspect: (capture: CapturedRep) => void;
+  onAsk: (question: string) => void;
+  onSaveSession: (session: SessionRecord) => Promise<void> | void;
+  onSessionComplete: (session: SessionRecord) => void;
+  onSummary: (summary: LiveSummary) => void;
+  onOpenSettings: () => void;
+  onOpenTestLab: () => void;
+  onSaveClip: (clip: LandmarkClip) => void;
+  pendingRun: PendingRunAction | null;
+  onPendingRunConsumed: () => void;
+  angles: boolean;
+  skeletonStyle: SkeletonStyle;
+  modelQuality: 'full' | 'lite';
+  motionTier: MotionTier;
+  bestHistoricalScore: number;
+  forceGhost: number;
+  onAngles: (value: boolean) => void;
+  onModelQuality: (quality: 'full' | 'lite') => void;
+  onTierChange: (tier: MotionTier) => void;
+}
+
+function metricRows(exercise: ExerciseId, metrics: Metrics): Array<{ key: string; label: string; value: string }> {
+  const deg = (v: number | undefined) => (Number.isFinite(v) ? `${Math.round(v as number)}°` : '—');
+  const pct = (v: number | undefined) => (Number.isFinite(v) ? `${Math.round((v as number) * 100)}%` : '—');
+  switch (exercise) {
+    case 'squat':
+      return [
+        { key: 'knee', label: 'Knee flexion', value: deg(metrics.knee) },
+        { key: 'torso', label: 'Trunk lean', value: deg(metrics.torso) },
+        { key: 'valgus', label: 'Knee track', value: pct(metrics.valgus) },
+        { key: 'hip', label: 'Hip flexion', value: deg(metrics.hip) },
+      ];
+    case 'armRaise':
+      return [
+        { key: 'l', label: 'Left abduction', value: deg(metrics.leftAbd) },
+        { key: 'r', label: 'Right abduction', value: deg(metrics.rightAbd) },
+        { key: 'elbow', label: 'Elbow', value: deg(metrics.elbow) },
+        { key: 'shrug', label: 'Shoulder height', value: pct(metrics.shrug) },
+      ];
+    case 'kneeExtension':
+      return [
+        { key: 'knee', label: 'Knee extension', value: deg(metrics.knee) },
+        { key: 'hip', label: 'Hip angle', value: deg(metrics.hip) },
+        { key: 'left', label: 'Left knee', value: deg(metrics.leftKnee) },
+        { key: 'right', label: 'Right knee', value: deg(metrics.rightKnee) },
+      ];
+    case 'lunge':
+      return [
+        { key: 'front', label: 'Front knee', value: deg(metrics.frontKnee) },
+        { key: 'torso', label: 'Trunk lean', value: deg(metrics.torso) },
+        { key: 'valgus', label: 'Knee track', value: pct(metrics.valgus) },
+        { key: 'over', label: 'Knee past toe', value: pct(metrics.overToes) },
+      ];
+    default:
+      return [];
+  }
+}
+
+function topFault(map: Partial<Record<FaultCode, number>>): FaultCode | null {
+  let best: FaultCode | null = null;
+  let count = 0;
+  for (const [code, value] of Object.entries(map)) {
+    if ((value ?? 0) > count) {
+      count = value ?? 0;
+      best = code as FaultCode;
+    }
+  }
+  return best;
+}
+
+function emptyAcc(exercise: ExerciseId, userId: string) {
+  return {
+    reps: 0,
+    good: 0,
+    faultCount: 0,
+    romSum: 0,
+    scoreSum: 0,
+    bestScore: 0,
+    byCode: {} as Partial<Record<FaultCode, number>>,
+    exercise,
+    userId,
+    startedAt: Date.now(),
+    source: 'live' as 'live' | 'clip',
+    repSummaries: [] as StoredRepSummary[],
+  };
+}
+
+export function WorkoutScreen({
+  profile,
+  exercise,
+  onExercise,
+  rehab,
+  onRehab,
+  palette,
+  activeCapture,
+  onCapture,
+  onInspect,
+  onAsk,
+  onSaveSession,
+  onSessionComplete,
+  onSummary,
+  onOpenSettings,
+  onOpenTestLab,
+  onSaveClip,
+  pendingRun,
+  onPendingRunConsumed,
+  angles,
+  skeletonStyle,
+  modelQuality,
+  motionTier,
+  bestHistoricalScore,
+  forceGhost,
+  onAngles,
+  onModelQuality,
+  onTierChange,
+}: WorkoutScreenProps) {
+  const [mirror, setMirror] = useState(true);
+  const [voice, setVoice] = useState(true);
+  const [ghostOn, setGhostOn] = useState(false);
+  const [telemetryOpen, setTelemetryOpen] = useState(false);
+  const [clipNotice, setClipNotice] = useState<string | null>(null);
+  const calPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (forceGhost > 0 && activeCapture) setGhostOn(true);
+  }, [forceGhost, activeCapture]);
+
+  const meta = EXERCISE_BY_ID[exercise];
+  const acc = useRef(emptyAcc(exercise, profile.id));
+  const saveRef = useRef(onSaveSession);
+  saveRef.current = onSaveSession;
+  const summaryRef = useRef(onSummary);
+  summaryRef.current = onSummary;
+
+  const flushSession = useCallback((): SessionRecord | null => {
+    const a = acc.current;
+    if (a.reps === 0) return null;
+    const record: SessionRecord = {
+      id: `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      userId: a.userId,
+      exerciseId: a.exercise,
+      dateISO: new Date().toISOString(),
+      totalReps: a.reps,
+      goodReps: a.good,
+      faultCount: a.faultCount,
+      avgRomDegrees: a.romSum / a.reps,
+      formAccuracyPct: Math.round((a.good / a.reps) * 100),
+      avgScore: Math.round(a.scoreSum / a.reps),
+      bestRepScore: a.bestScore,
+      dominantFault: topFault(a.byCode),
+      durationSec: Math.max(1, Math.round((Date.now() - a.startedAt) / 1000)),
+      faultsByCode: { ...a.byCode },
+      source: a.source,
+      reps: a.repSummaries,
+    };
+    acc.current = emptyAcc(a.exercise, a.userId);
+    void saveRef.current(record);
+    return record;
+  }, []);
+
+  const handleCapture = (capture: CapturedRep) => {
+    const a = acc.current;
+    if (a.reps === 0) {
+      a.startedAt = Date.now();
+      a.exercise = capture.exerciseId;
+      a.userId = profile.id;
+      a.source = capture.source === 'recorded' ? 'clip' : 'live';
+    }
+    a.reps += 1;
+    if (capture.result.good) a.good += 1;
+    a.romSum += capture.result.romDeg;
+    a.scoreSum += capture.result.score.total;
+    a.bestScore = Math.max(a.bestScore, capture.result.score.total);
+    a.faultCount += capture.result.faults.length;
+    for (const fault of capture.result.faults) {
+      a.byCode[fault.code] = (a.byCode[fault.code] ?? 0) + 1;
+    }
+    a.repSummaries.push({
+      index: capture.result.index,
+      good: capture.result.good,
+      romDeg: capture.result.romDeg,
+      depthDeg: capture.result.depthDeg,
+      durationMs: capture.result.durationMs,
+      score: capture.result.score,
+      faults: capture.result.faults.map((f) => f.code),
+      strip: capture.strip,
+    });
+    onCapture(capture);
+    summaryRef.current({
+      reps: a.reps,
+      goodReps: a.good,
+      avgRom: a.romSum / a.reps,
+      dominantFault: topFault(a.byCode),
+      exerciseId: a.exercise,
+      lastRep: capture.result,
+    });
+  };
+
+  const session = useLiveSession({
+    exercise,
+    rehab,
+    mirror,
+    style: skeletonStyle,
+    palette,
+    voice,
+    ghost: ghostOn ? activeCapture : null,
+    showAngles: angles,
+    modelQuality,
+    motionTier,
+    bestHistoricalScore,
+    onCapture: handleCapture,
+    onTierChange,
+    onVideoEnded: (clip) => {
+      if (clip.frames.length > 0) {
+        onSaveClip(clip);
+        setClipNotice(`Video ended — ${clip.frames.length} frames saved to Lab.`);
+        setTimeout(() => setClipNotice(null), 4000);
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (!pendingRun) return;
+    if (pendingRun.exerciseId) onExercise(pendingRun.exerciseId);
+    if (pendingRun.kind === 'camera') void session.startCamera(true);
+    else if (pendingRun.kind === 'simulated') session.startSimulation(false);
+    else if (pendingRun.kind === 'clip' && pendingRun.clip) {
+      onRehab(pendingRun.clip.rehab);
+      session.startClip(pendingRun.clip);
+    } else if (pendingRun.kind === 'video' && pendingRun.videoSource) {
+      void session.startVideoFile(pendingRun.videoSource, false, pendingRun.note);
+    }
+    onPendingRunConsumed();
+  }, [pendingRun, onExercise, onRehab, session, onPendingRunConsumed]);
+
+  useEffect(() => {
+    if (acc.current.userId !== profile.id) {
+      flushSession();
+      acc.current.userId = profile.id;
+    }
+  }, [profile.id, flushSession]);
+
+  useEffect(() => {
+    const onHide = () => flushSession();
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      flushSession();
+    };
+  }, [flushSession]);
+
+  const { snapshot } = session;
+
+  // Choreographed Moment #2: Calibration lock-in sweep
+  useEffect(() => {
+    if (snapshot.status !== 'calibrating' || !calPanelRef.current) return;
+    let revert: (() => void) | undefined;
+    void runCalibrationLockReveal(calPanelRef.current, motionTier).then((fn) => {
+      revert = fn;
+    });
+    return () => revert?.();
+  }, [snapshot.status, motionTier]);
+
+  const handleExerciseSwitch = (nextId: ExerciseId) => {
+    if (nextId === exercise) return;
+    flushSession();
+    acc.current.exercise = nextId;
+    onExercise(nextId);
+  };
+
+  const handleStop = () => {
+    if (snapshot.mode === 'camera' || snapshot.mode === 'video') {
+      const clip = session.exportClip(`${profile.name} · ${meta.short}`);
+      if (clip && clip.frames.length >= 15) onSaveClip(clip);
+    }
+    const saved = flushSession();
+    session.stop();
+    if (saved) onSessionComplete(saved);
+  };
+
+  const handleSaveClip = () => {
+    const clip = session.exportClip(`${profile.name} · ${meta.short}`);
+    if (!clip || !clip.frames.length) {
+      setClipNotice('No tracked frames yet.');
+      setTimeout(() => setClipNotice(null), 2200);
+      return;
+    }
+    onSaveClip(clip);
+    setClipNotice(`Saved ${clip.frames.length} frames to Lab.`);
+    setTimeout(() => setClipNotice(null), 2600);
+  };
+
+  const activeSession = snapshot.status === 'ready' || snapshot.status === 'calibrating';
+  const rows = useMemo(() => metricRows(exercise, snapshot.metrics), [exercise, snapshot.metrics]);
+
+  return (
+    <section className="workout-stage">
+      <video
+        ref={session.videoRef}
+        className={`workout-video ${mirror && snapshot.mode === 'camera' ? 'is-mirrored' : ''} ${(snapshot.mode === 'camera' || snapshot.mode === 'video') && activeSession ? 'is-visible' : ''}`}
+        playsInline
+        autoPlay
+        muted
+      />
+      <canvas ref={session.canvasRef} className="workout-canvas" />
+
+      <div className="workout-hud">
+        {activeSession ? (
+          <>
+            <div className="hud-top-bar">
+              <div className="hud-exercise-strip" role="tablist" aria-label="Exercise">
+                {EXERCISES.map((item, i) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={item.id === exercise}
+                    className={`btn-outline ${item.id === exercise ? 'is-active' : ''}`}
+                    onClick={() => handleExerciseSwitch(item.id)}
+                  >
+                    <span className="numeral ash">{String(i + 1).padStart(2, '0')}</span>
+                    <span>{item.short}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`btn-outline ${rehab ? 'is-active' : ''}`}
+                  aria-pressed={rehab}
+                  onClick={() => onRehab(!rehab)}
+                >
+                  {rehab && <MarkTick size={14} />}
+                  Safe ROM
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gap: 'var(--sp-2)', justifyItems: 'end' }}>
+                <button
+                  type="button"
+                  className="btn-outline numeral"
+                  onClick={() => setTelemetryOpen((v) => !v)}
+                  aria-expanded={telemetryOpen}
+                >
+                  {snapshot.telemetry.poseFps} FPS · {snapshot.telemetry.landmarks}/33 ·{' '}
+                  {Math.round(snapshot.telemetry.confidence * 100)}%
+                </button>
+                {telemetryOpen && (
+                  <div className="hud-metrics-rail numeral" style={{ fontSize: '0.78rem' }}>
+                    <div className="hud-metric-line">
+                      <span className="ash">Latency</span>
+                      <span>{snapshot.telemetry.latencyMs.toFixed(1)} ms</span>
+                    </div>
+                    <div className="hud-metric-line">
+                      <span className="ash">Dropped</span>
+                      <span>{snapshot.telemetry.droppedFrames}</span>
+                    </div>
+                    <div className="hud-metric-line">
+                      <span className="ash">Delegate</span>
+                      <span>{snapshot.telemetry.delegate}</span>
+                    </div>
+                    <div className="hud-metric-line">
+                      <span className="ash">Tier</span>
+                      <span>{snapshot.telemetry.tier}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {snapshot.warnings.length > 0 && (
+              <div style={{ display: 'grid', gap: 'var(--sp-2)', maxWidth: 440 }}>
+                {snapshot.warnings.map((w) => (
+                  <div key={w.code} className="alert-strip">
+                    <span>
+                      <strong>{w.title}:</strong> {w.message}
+                    </span>
+                    {w.code === 'WEBGL_UNAVAILABLE' && modelQuality === 'full' && (
+                      <button type="button" className="btn-secondary" onClick={() => onModelQuality('lite')}>
+                        Switch to Lite
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {snapshot.status === 'calibrating' ? (
+              <div ref={calPanelRef} className="calibration-panel">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span className="eyebrow">
+                    <MarkTarget size={15} /> Calibration lock-in
+                  </span>
+                  <span className="numeral">{Math.round(snapshot.calibration.progress * 100)}%</span>
+                </div>
+                <p className="editorial" style={{ fontSize: 'var(--text-lead)' }}>
+                  {snapshot.calibration.message}
+                </p>
+                <div className="cal-bar-track">
+                  <div
+                    className="cal-bar-fill"
+                    style={{ transform: `scaleX(${snapshot.calibration.progress})` }}
+                  />
+                </div>
+                <div style={{ display: 'grid', gap: 6, fontSize: 'var(--text-sm)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span className="ash">Head &amp; ankles visible</span>
+                    <span className="numeral">
+                      {snapshot.calibration.bodyVisible ? <MarkTick size={14} /> : 'Waiting'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span className="ash">Lighting contrast</span>
+                    <span className="numeral">
+                      {snapshot.calibration.lightingOk ? <MarkTick size={14} /> : 'Low light'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span className="ash">Single person</span>
+                    <span className="numeral">
+                      {snapshot.calibration.singlePerson ? <MarkTick size={14} /> : 'Multiple'}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 'var(--sp-4)' }}>
+                  <button type="button" className="btn-secondary" onClick={session.skipCalibration}>
+                    Skip calibration
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={handleStop}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className={`hud-cue-strip ${snapshot.cue ? 'is-fault' : ''}`}>
+                  {snapshot.cue ? (
+                    <span style={{ color: 'var(--signal)' }}>
+                      <MarkCross size={18} />
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--bone)' }}>
+                      <MarkTick size={18} />
+                    </span>
+                  )}
+                  <div>
+                    <div style={{ fontWeight: 500 }}>
+                      {snapshot.cue ? snapshot.cue.cue : 'Alignment nominal'}
+                    </div>
+                    <div className={`editorial ash hud-cue-detail`} style={{ fontSize: 'var(--text-sm)' }}>
+                      {snapshot.cue
+                        ? snapshot.cue.message
+                        : 'Maintain controlled tempo; deviations trigger immediately.'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="hud-mid-grid">
+                  <aside className="hud-metrics-rail" aria-label="Live measurements">
+                    {rows.map((row) => (
+                      <div key={row.key} className="hud-metric-line">
+                        <span className="ash">{row.label}</span>
+                        <span className="numeral">{row.value}</span>
+                      </div>
+                    ))}
+                    {snapshot.reps > 0 && activeCapture && (
+                      <div style={{ marginTop: 'var(--sp-2)', display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
+                        <span className="numeral" style={{ fontSize: 'var(--text-sm)' }}>
+                          R{String(activeCapture.result.index).padStart(2, '0')} · {activeCapture.result.score.total}/100
+                        </span>
+                        <button type="button" className="btn-secondary" onClick={() => onInspect(activeCapture)}>
+                          Replay
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => onAsk(`Explain rep ${activeCapture.result.index}`)}
+                        >
+                          Coach
+                        </button>
+                      </div>
+                    )}
+                  </aside>
+
+                  <div className="hud-rep-block">
+                    <span className="eyebrow">
+                      {meta.short} · target <span className="numeral">{Math.round(snapshot.depthTarget)}°</span>
+                    </span>
+                    <div key={snapshot.reps} className="hud-rep-digits">
+                      {String(snapshot.reps).padStart(2, '0')}
+                    </div>
+                    <div className="numeral ash" style={{ fontSize: 'var(--text-sm)' }}>
+                      {snapshot.phase.toUpperCase()} / TARGET {String(meta.targetReps).padStart(2, '0')}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="hud-dock">
+              <HoldStopButton onStop={handleStop} />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
+                <button
+                  type="button"
+                  className={`btn-outline ${mirror ? 'is-active' : ''}`}
+                  onClick={() => setMirror((v) => !v)}
+                >
+                  Mirror
+                </button>
+                <button
+                  type="button"
+                  className={`btn-outline ${angles ? 'is-active' : ''}`}
+                  onClick={() => onAngles(!angles)}
+                >
+                  Angles
+                </button>
+                <button
+                  type="button"
+                  className={`btn-outline ${voice ? 'is-active' : ''}`}
+                  onClick={() => setVoice((v) => !v)}
+                >
+                  Voice
+                </button>
+                <button
+                  type="button"
+                  className={`btn-outline ${ghostOn ? 'is-active' : ''}`}
+                  disabled={!activeCapture}
+                  onClick={() => setGhostOn((v) => !v)}
+                >
+                  Ghost
+                </button>
+                <button type="button" className="btn-outline" onClick={handleSaveClip}>
+                  Save clip
+                </button>
+                <button type="button" className="btn-outline" onClick={onOpenSettings}>
+                  Setup
+                </button>
+              </div>
+              {clipNotice && <span className="numeral">{clipNotice}</span>}
+            </div>
+          </>
+        ) : (
+          <div className="plate-page" style={{ pointerEvents: 'auto', margin: 'auto' }}>
+            <span className="eyebrow">02 · Live measurement stage</span>
+            <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-2)' }}>
+              {meta.name}
+            </h1>
+            <p className="editorial measure ash" style={{ marginTop: 'var(--sp-3)', marginBottom: 'var(--sp-5)' }}>
+              Stand 2 to 3m from the lens with head and ankles visible. Calibration locks baseline angles before rep counting opens.
+            </p>
+
+            {snapshot.status === 'error' && snapshot.error && (
+              <div className="alert-strip" role="alert" style={{ marginBottom: 'var(--sp-5)', maxWidth: 640 }}>
+                <div>
+                  <strong>
+                    {snapshot.error.title} ({snapshot.error.code})
+                  </strong>
+                  <p style={{ marginTop: 4 }}>{snapshot.error.message}</p>
+                </div>
+                <div style={{ display: 'flex', gap: 'var(--sp-3)' }}>
+                  <button type="button" className="btn-secondary" onClick={() => void session.startCamera(true)}>
+                    {snapshot.error.action}
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={onOpenTestLab}>
+                    Open TestLab
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={session.starting}
+                onClick={() => void session.startCamera(true)}
+              >
+                {session.starting ? 'Loading pose engine…' : 'Start camera'} <MarkArrow size={16} />
+              </button>
+              <button type="button" className="btn-secondary" onClick={() => session.startSimulation(false)}>
+                Simulated pose
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() =>
+                  void session.startVideoFile('/reference/videos/squat-demo.webm', false, 'CC-BY Squat Demo')
+                }
+              >
+                CC-BY squat video
+              </button>
+              <label className="btn-secondary" style={{ cursor: 'pointer' }}>
+                Analyze video (.mp4 / .webm)
+                <input
+                  type="file"
+                  accept="video/*,.mp4,.webm,.ogv,.mov"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void session.startVideoFile(file, false, file.name);
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

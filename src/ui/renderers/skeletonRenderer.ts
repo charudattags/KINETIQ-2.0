@@ -1,4 +1,13 @@
-import { clamp, get, type ChronoExposure, type FaultCode, type JointKey, type Landmark, type Metrics, type MotionTier } from '../../sdk';
+import {
+  clamp,
+  get,
+  type ChronoExposure,
+  type FaultCode,
+  type JointKey,
+  type Landmark,
+  type Metrics,
+  type MotionTier,
+} from '../../sdk';
 
 export type SkeletonStyle = 'clinical' | 'precision' | 'minimal';
 
@@ -11,11 +20,11 @@ export interface Palette {
 }
 
 export const DEFAULT_PALETTE: Palette = {
-  primary: '#A6F77B',
-  secondary: '#6CE5E8',
-  warn: '#FFD166',
-  fault: '#FF5C77',
-  text: '#F2F6F5',
+  primary: '#E8E3D6',
+  secondary: '#8C897F',
+  warn: '#E8E3D6',
+  fault: '#FF4D1F',
+  text: '#E8E3D6',
 };
 
 type BoneKind = 'torso' | 'arm' | 'leg' | 'neck';
@@ -61,6 +70,17 @@ const JOINT_INDEX: Record<JointKey, number> = {
   rightAnkle: 28,
 };
 
+const JOINT_ARCS: Partial<Record<JointKey, [number, number, number]>> = {
+  leftKnee: [23, 25, 27],
+  rightKnee: [24, 26, 28],
+  leftHip: [11, 23, 25],
+  rightHip: [12, 24, 26],
+  leftShoulder: [23, 11, 13],
+  rightShoulder: [24, 12, 14],
+  leftElbow: [11, 13, 15],
+  rightElbow: [12, 14, 16],
+};
+
 const NODES = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 
 function rgba(hex: string, alpha: number): string {
@@ -82,11 +102,8 @@ export interface RenderOptions {
   videoWidth: number;
   videoHeight: number;
   showAngles: boolean;
-  /** Corrected reference skeleton in image space (live mirror practice). */
   ghost?: Landmark[];
-  /** Chronophotography stroboscopic trail frames (oldest -> newest). */
   chrono?: ChronoExposure[];
-  /** Motion tier controls trail density (minimal disables stroboscopic trail). */
   tier?: MotionTier;
 }
 
@@ -156,19 +173,20 @@ export class SkeletonRenderer {
     return clamp((visibility - 0.32) / 0.28, 0, 1);
   }
 
+  /** Draws faint stroboscopic chronophotography exposures (zero glow). */
   private drawChronoTrail(exposures: ChronoExposure[], map: Mapper, palette: Palette, tier: MotionTier): void {
     if (tier === 'minimal' || exposures.length < 2) return;
     const limit = tier === 'cinematic' ? exposures.length - 1 : Math.min(3, exposures.length - 1);
     const start = Math.max(0, exposures.length - 1 - limit);
     const ctx = this.ctx;
     ctx.save();
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'butt';
     for (let idx = start; idx < exposures.length - 1; idx++) {
       const exp = exposures[idx];
       const age = (idx - start + 1) / (limit + 1);
-      const color = exp.faults.length ? palette.fault : palette.secondary;
-      ctx.strokeStyle = rgba(color, 0.06 + age * 0.14);
-      ctx.lineWidth = Math.max(1, 1.4 * map.scale);
+      const color = exp.faults.length ? palette.fault : palette.primary;
+      ctx.strokeStyle = rgba(color, 0.05 + age * 0.14);
+      ctx.lineWidth = 1;
       for (const [a, b] of BONES) {
         const pa = get(exp.landmarks, a);
         const pb = get(exp.landmarks, b);
@@ -182,30 +200,70 @@ export class SkeletonRenderer {
     ctx.restore();
   }
 
-  private drawAngleLabel(joint: JointKey, lms: Landmark[], map: Mapper, metrics: Metrics, palette: Palette): void {
+  /** Protractor-like angle arc with degree ticks and crisp tabular readout. */
+  private drawAngleProtractor(
+    joint: JointKey,
+    lms: Landmark[],
+    map: Mapper,
+    metrics: Metrics,
+    palette: Palette,
+    isFaulty: boolean,
+  ): void {
     const value = metrics[joint];
-    if (!Number.isFinite(value)) return;
-    const index = JOINT_INDEX[joint];
-    const lm = get(lms, index);
-    if (this.alpha(lm.visibility) < 0.5) return;
-    const x = map.x(lm.x) + 18 * map.scale;
-    const y = map.y(lm.y) - 18 * map.scale;
-    const label = `${Math.round(value)}°`;
+    const triplet = JOINT_ARCS[joint];
+    if (!Number.isFinite(value) || !triplet) return;
+    const [ia, ib, ic] = triplet;
+    const la = get(lms, ia);
+    const lb = get(lms, ib);
+    const lc = get(lms, ic);
+    if (this.alpha(lb.visibility) < 0.45) return;
+
+    const bx = map.x(lb.x);
+    const by = map.y(lb.y);
+    const ax = map.x(la.x);
+    const ay = map.y(la.y);
+    const cx = map.x(lc.x);
+    const cy = map.y(lc.y);
+
+    const a1 = Math.atan2(ay - by, ax - bx);
+    const a2 = Math.atan2(cy - by, cx - bx);
+    let diff = a2 - a1;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const r = Math.max(18, 22 * map.scale);
+    const color = isFaulty ? palette.fault : palette.primary;
+
     const ctx = this.ctx;
     ctx.save();
-    ctx.font = '600 12px "JetBrains Mono", monospace';
+    ctx.strokeStyle = rgba(color, 0.72);
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, a1, a1 + diff, diff < 0);
+    ctx.stroke();
+
+    // Small protractor tick marks at start, mid, and end of arc
+    for (const frac of [0, 0.5, 1]) {
+      const ang = a1 + diff * frac;
+      ctx.beginPath();
+      ctx.moveTo(bx + Math.cos(ang) * (r - 3), by + Math.sin(ang) * (r - 3));
+      ctx.lineTo(bx + Math.cos(ang) * (r + 3), by + Math.sin(ang) * (r + 3));
+      ctx.stroke();
+    }
+
+    const label = `${Math.round(value)}°`;
+    const lx = bx + Math.cos(a1 + diff * 0.5) * (r + 18);
+    const ly = by + Math.sin(a1 + diff * 0.5) * (r + 14);
+    ctx.font = '500 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const w = ctx.measureText(label).width + 14;
-    ctx.fillStyle = 'rgba(8, 12, 14, 0.72)';
-    ctx.strokeStyle = rgba(palette.secondary, 0.45);
+    const w = ctx.measureText(label).width + 10;
+    ctx.fillStyle = 'rgba(12, 13, 10, 0.86)';
+    ctx.fillRect(lx - w / 2, ly - 8, w, 16);
+    ctx.strokeStyle = rgba(color, 0.45);
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 10, w, 20, 6);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = rgba(palette.text, 0.92);
-    ctx.fillText(label, x, y + 0.5);
+    ctx.strokeRect(lx - w / 2, ly - 8, w, 16);
+    ctx.fillStyle = isFaulty ? palette.fault : palette.text;
+    ctx.fillText(label, lx, ly + 0.5);
     ctx.restore();
   }
 
@@ -232,9 +290,9 @@ export class SkeletonRenderer {
     if (opts.ghost) {
       const ghost = opts.ghost;
       ctx.save();
-      ctx.strokeStyle = rgba(palette.secondary, 0.42);
-      ctx.lineWidth = Math.max(1.2, 1.8 * map.scale);
-      ctx.setLineDash([5, 7]);
+      ctx.strokeStyle = rgba(palette.secondary, 0.48);
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([4, 5]);
       for (const [a, b] of BONES) {
         const pa = get(ghost, a);
         const pb = get(ghost, b);
@@ -248,8 +306,9 @@ export class SkeletonRenderer {
       ctx.restore();
     }
 
+    // 1.5px hairline bones (zero glow)
     ctx.save();
-    ctx.lineCap = 'round';
+    ctx.lineCap = 'butt';
     for (const [a, b] of BONES) {
       const pa = get(lms, a);
       const pb = get(lms, b);
@@ -257,12 +316,9 @@ export class SkeletonRenderer {
       if (alpha <= 0.02) continue;
       const bad = faulty.has(a) || faulty.has(b);
       const color = bad ? palette.fault : palette.primary;
-      ctx.strokeStyle = rgba(color, (bad ? 0.95 : baseAlpha) * alpha);
-      ctx.lineWidth = (opts.style === 'minimal' ? 1.6 : 2.4) * Math.max(0.8, map.scale);
-      // Non-color encoding: dashed line on faulty segments, solid on good segments
-      ctx.setLineDash(bad ? [6, 4] : []);
-      ctx.shadowColor = rgba(color, 0.55);
-      ctx.shadowBlur = bad ? 14 : 8;
+      ctx.strokeStyle = rgba(color, (bad ? 0.96 : baseAlpha) * alpha);
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash(bad ? [5, 4] : []);
       ctx.beginPath();
       ctx.moveTo(map.x(pa.x), map.y(pa.y));
       ctx.lineTo(map.x(pb.x), map.y(pb.y));
@@ -271,47 +327,40 @@ export class SkeletonRenderer {
     ctx.setLineDash([]);
     ctx.restore();
 
+    // Joint crosshairs (+) for normal joints, diagonal cross (×) for faulty joints
     ctx.save();
     for (const index of NODES) {
       const lm = get(lms, index);
       const alpha = this.alpha(lm.visibility);
       if (alpha <= 0.02) continue;
       const bad = faulty.has(index);
-      const color = bad ? palette.fault : palette.secondary;
-      const r = (index === 0 ? 5 : 3.6) * Math.max(0.85, map.scale);
+      const color = bad ? palette.fault : palette.primary;
       const px = map.x(lm.x);
       const py = map.y(lm.y);
+      const arm = index === 0 ? 6 : 4.5;
+      ctx.strokeStyle = rgba(color, 0.95 * alpha);
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fillStyle = rgba(color, 0.95 * alpha);
-      ctx.shadowColor = rgba(color, 0.8);
-      ctx.shadowBlur = 10;
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
       if (bad) {
-        // Non-color fault glyph: small cross mark
-        const arm = r * 1.9;
-        ctx.strokeStyle = rgba(color, 0.9 * alpha);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
         ctx.moveTo(px - arm, py - arm);
         ctx.lineTo(px + arm, py + arm);
         ctx.moveTo(px + arm, py - arm);
         ctx.lineTo(px - arm, py + arm);
-        ctx.stroke();
       } else {
-        ctx.beginPath();
-        ctx.arc(px, py, r * 2.1, 0, Math.PI * 2);
-        ctx.strokeStyle = rgba(color, 0.22 * alpha);
-        ctx.lineWidth = 1;
-        ctx.stroke();
+        ctx.moveTo(px - arm, py);
+        ctx.lineTo(px + arm, py);
+        ctx.moveTo(px, py - arm);
+        ctx.lineTo(px, py + arm);
       }
+      ctx.stroke();
     }
     ctx.restore();
 
     if (opts.showAngles) {
-      for (const joint of opts.focus) this.drawAngleLabel(joint, lms, map, opts.metrics, palette);
+      for (const joint of opts.focus) {
+        const idx = JOINT_INDEX[joint];
+        this.drawAngleProtractor(joint, lms, map, opts.metrics, palette, faulty.has(idx));
+      }
     }
   }
 }
