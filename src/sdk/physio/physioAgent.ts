@@ -65,12 +65,16 @@ function scoreKeywords(text: string, keywords: string[]): number {
   let score = 0;
   const normalized = text.toLowerCase();
   for (const keyword of keywords) {
-    if (normalized.includes(keyword)) score += keyword.includes(' ') ? 3 : 2;
+    if (normalized.includes(keyword)) score += keyword.includes(' ') ? 4 : 2;
   }
   const tokens = new Set(words(text));
+  const matchedTokens = new Set<string>();
   for (const keyword of keywords) {
     for (const part of keyword.split(' ')) {
-      if (part.length > 3 && tokens.has(part)) score += 1;
+      if (part.length > 3 && tokens.has(part) && !matchedTokens.has(part)) {
+        matchedTokens.add(part);
+        score += 1;
+      }
     }
   }
   return score;

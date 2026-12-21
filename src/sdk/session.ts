@@ -139,6 +139,7 @@ export class MareySession {
   private rafHandle = 0;
   private lastSimFrame = 0;
   private lastDetectedAt = 0;
+  private lastVideoTimestampMs = -1;
   private lastFrame: PoseFrame | null = null;
   private lastMetrics: Metrics = {};
   private lastActiveFaults: FaultCode[] = [];
@@ -362,6 +363,7 @@ export class MareySession {
     }
     if (this.video.hasAttribute('src')) {
       this.video.pause();
+      this.video.playbackRate = 1.0;
       this.video.removeAttribute('src');
       this.video.load();
     }
@@ -473,6 +475,9 @@ export class MareySession {
 
       await this.poseEngine.init(this.quality);
       this.source = 'video';
+      this.lastVideoTimestampMs = -1;
+      // Slow video playback on CPU fallback so PoseLandmarker captures enough frames across fast reps
+      this.video.playbackRate = this.poseEngine.delegate === 'CPU' ? 0.25 : 1.0;
       this.resetAssessment();
 
       this.videoEndedListener = () => {
@@ -770,9 +775,26 @@ export class MareySession {
         this.smoother.reset();
       }
       this.lastDetectedAt = now;
-      const smoothed = this.smoother.filter(detected.frame, detected.frame.timestamp / 1000);
+
+      // Adapt video playback speed if inference latency exceeds real-time frame cadence
+      if (this.source === 'video' && this.poseEngine.lastLatencyMs > 55 && this.video.playbackRate > 0.25) {
+        this.video.playbackRate = 0.25;
+      }
+
+      let logicalMs = now;
+      if (this.source === 'video') {
+        const videoMs = Math.round(this.video.currentTime * 1000);
+        logicalMs = videoMs > this.lastVideoTimestampMs ? videoMs : this.lastVideoTimestampMs + 16;
+        this.lastVideoTimestampMs = logicalMs;
+      }
+
+      const rawFrame: PoseFrame = {
+        ...detected.frame,
+        timestamp: logicalMs,
+      };
+      const smoothed = this.smoother.filter(rawFrame, logicalMs / 1000);
       this.fps.tick(now, this.poseEngine.lastLatencyMs);
-      this.ingestFrame(smoothed, now, {
+      this.ingestFrame(smoothed, logicalMs, {
         peopleCount: detected.peopleCount,
         brightness: detected.brightness,
       });

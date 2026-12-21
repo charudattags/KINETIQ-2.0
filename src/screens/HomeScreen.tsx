@@ -21,6 +21,8 @@ interface HomeScreenProps {
   onStartVideoFile: (file: File) => void;
   onRunReferenceVideo: () => void;
   onOpenProgress: () => void;
+  onOpenCoach: () => void;
+  onOpenReplay: () => void;
 }
 
 export function HomeScreen({
@@ -36,6 +38,8 @@ export function HomeScreen({
   onStartVideoFile,
   onRunReferenceVideo,
   onOpenProgress,
+  onOpenCoach,
+  onOpenReplay,
 }: HomeScreenProps) {
   const selected = EXERCISE_BY_ID[exercise];
 
@@ -157,9 +161,15 @@ export function HomeScreen({
                 )}
               </div>
             )}
-            <div style={{ marginTop: 'var(--sp-3)' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)', marginTop: 'var(--sp-3)' }}>
               <button type="button" className="btn-secondary" onClick={onOpenProgress}>
                 Open full log
+              </button>
+              <button type="button" className="btn-secondary" onClick={onOpenCoach}>
+                Open Form Coach
+              </button>
+              <button type="button" className="btn-secondary" onClick={onOpenReplay}>
+                Open Ghost Replay
               </button>
             </div>
           </div>

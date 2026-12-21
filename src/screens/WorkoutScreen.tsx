@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EXERCISE_BY_ID,
   EXERCISES,
+  extractRepStrip,
   type CapturedRep,
   type ExerciseId,
   type FaultCode,
@@ -213,33 +214,39 @@ export function WorkoutScreen({
       a.userId = profile.id;
       a.source = capture.source === 'recorded' ? 'clip' : 'live';
     }
+    const seqIndex = a.reps + 1;
+    const seqCapture: CapturedRep =
+      capture.result.index === seqIndex
+        ? capture
+        : { ...capture, result: { ...capture.result, index: seqIndex } };
     a.reps += 1;
-    if (capture.result.good) a.good += 1;
-    a.romSum += capture.result.romDeg;
-    a.scoreSum += capture.result.score.total;
-    a.bestScore = Math.max(a.bestScore, capture.result.score.total);
-    a.faultCount += capture.result.faults.length;
-    for (const fault of capture.result.faults) {
+    if (seqCapture.result.good) a.good += 1;
+    a.romSum += seqCapture.result.romDeg;
+    a.scoreSum += seqCapture.result.score.total;
+    a.bestScore = Math.max(a.bestScore, seqCapture.result.score.total);
+    a.faultCount += seqCapture.result.faults.length;
+    for (const fault of seqCapture.result.faults) {
       a.byCode[fault.code] = (a.byCode[fault.code] ?? 0) + 1;
     }
     a.repSummaries.push({
-      index: capture.result.index,
-      good: capture.result.good,
-      romDeg: capture.result.romDeg,
-      depthDeg: capture.result.depthDeg,
-      durationMs: capture.result.durationMs,
-      score: capture.result.score,
-      faults: capture.result.faults.map((f) => f.code),
-      strip: capture.strip,
+      index: seqCapture.result.index,
+      good: seqCapture.result.good,
+      romDeg: seqCapture.result.romDeg,
+      depthDeg: seqCapture.result.depthDeg,
+      durationMs: seqCapture.result.durationMs,
+      score: seqCapture.result.score,
+      faults: seqCapture.result.faults.map((f) => f.code),
+      strip: seqCapture.strip,
+      replayFrames: extractRepStrip(seqCapture.frames, 20),
     });
-    onCapture(capture);
+    onCapture(seqCapture);
     summaryRef.current({
       reps: a.reps,
       goodReps: a.good,
       avgRom: a.romSum / a.reps,
       dominantFault: topFault(a.byCode),
       exerciseId: a.exercise,
-      lastRep: capture.result,
+      lastRep: seqCapture.result,
     });
   };
 
@@ -338,10 +345,11 @@ export function WorkoutScreen({
   };
 
   const activeSession = snapshot.status === 'ready' || snapshot.status === 'calibrating';
+  const displayReps = Math.max(snapshot.reps, acc.current.reps);
   const rows = useMemo(() => metricRows(exercise, snapshot.metrics), [exercise, snapshot.metrics]);
 
   return (
-    <section className="workout-stage">
+    <section className={`workout-stage ${activeSession ? 'is-active' : ''}`}>
       <video
         ref={session.videoRef}
         className={`workout-video ${mirror && snapshot.mode === 'camera' ? 'is-mirrored' : ''} ${(snapshot.mode === 'camera' || snapshot.mode === 'video') && activeSession ? 'is-visible' : ''}`}
@@ -412,6 +420,8 @@ export function WorkoutScreen({
                 )}
               </div>
             </div>
+
+            <div className="hud-stage-spacer" aria-hidden="true" />
 
             {snapshot.warnings.length > 0 && (
               <div style={{ display: 'grid', gap: 'var(--sp-2)', maxWidth: 440 }}>
@@ -508,7 +518,7 @@ export function WorkoutScreen({
                         <span className="numeral">{row.value}</span>
                       </div>
                     ))}
-                    {snapshot.reps > 0 && activeCapture && (
+                    {displayReps > 0 && activeCapture && (
                       <div style={{ marginTop: 'var(--sp-2)', display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
                         <span className="numeral" style={{ fontSize: 'var(--text-sm)' }}>
                           R{String(activeCapture.result.index).padStart(2, '0')} · {activeCapture.result.score.total}/100
@@ -531,8 +541,8 @@ export function WorkoutScreen({
                     <span className="eyebrow">
                       {meta.short} · target <span className="numeral">{Math.round(snapshot.depthTarget)}°</span>
                     </span>
-                    <div key={snapshot.reps} className="hud-rep-digits">
-                      {String(snapshot.reps).padStart(2, '0')}
+                    <div key={displayReps} className="hud-rep-digits">
+                      {String(displayReps).padStart(2, '0')}
                     </div>
                     <div className="numeral ash" style={{ fontSize: 'var(--text-sm)' }}>
                       {snapshot.phase.toUpperCase()} / TARGET {String(meta.targetReps).padStart(2, '0')}
@@ -574,6 +584,11 @@ export function WorkoutScreen({
                 >
                   Ghost
                 </button>
+                {snapshot.status !== 'calibrating' && (
+                  <button type="button" className="btn-outline" onClick={() => session.recalibrate()}>
+                    Recalibrate
+                  </button>
+                )}
                 <button type="button" className="btn-outline" onClick={handleSaveClip}>
                   Save clip
                 </button>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   EXERCISE_BY_ID,
+  fault,
   faultLabel,
   get,
   type CapturedRep,
@@ -230,19 +231,19 @@ export function SummaryScreen({
             <button type="button" className="btn-secondary" onClick={onOpenProgress}>
               Weekly log
             </button>
-            {session.dominantFault && (
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() =>
-                  onAsk(
-                    `My ${meta.name.toLowerCase()} set had ${faultLabel(session.dominantFault!)}. How do I correct it?`,
-                  )
-                }
-              >
-                Ask coach
-              </button>
-            )}
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() =>
+                onAsk(
+                  session.dominantFault
+                    ? `My ${meta.name.toLowerCase()} set had ${faultLabel(session.dominantFault)}. How do I correct it?`
+                    : `My ${meta.name.toLowerCase()} set scored ${Math.round(session.avgScore ?? session.formAccuracyPct)}/100 cleanly. How should I progress safely?`,
+                )
+              }
+            >
+              Ask coach
+            </button>
           </div>
         </div>
 
@@ -276,12 +277,40 @@ export function SummaryScreen({
             const liveCap = captures.find(
               (c) => c.result.index === rep.index && c.exerciseId === session.exerciseId,
             );
+            const storedFrames = rep.replayFrames ?? rep.strip ?? [];
+            const replayCap: CapturedRep | null =
+              liveCap ??
+              (storedFrames.length >= 2
+                ? {
+                    id: `${session.id}-rep-${rep.index}`,
+                    exerciseId: session.exerciseId,
+                    source: session.source === 'clip' ? 'recorded' : 'live',
+                    frames: storedFrames,
+                    strip: rep.strip,
+                    result: {
+                      index: rep.index,
+                      exerciseId: session.exerciseId,
+                      startedAt: storedFrames[0].t,
+                      endedAt: storedFrames[storedFrames.length - 1].t,
+                      durationMs: rep.durationMs,
+                      good: rep.good,
+                      romDeg: rep.romDeg,
+                      depthDeg: rep.depthDeg,
+                      rehab: false,
+                      peaks: {},
+                      score: rep.score,
+                      faults: rep.faults.map((code) =>
+                        fault(code, 'medium', faultLabel(code), faultLabel(code), 0, 0, []),
+                      ),
+                    },
+                  }
+                : null);
             return (
-              <article key={rep.index} className="muybridge-plate" data-summary-plate data-summary-item>
+              <article key={`${session.id}-${idx}-${rep.index}`} className="muybridge-plate" data-summary-plate data-summary-item>
                 <div className="plate-head">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
                     <span className="numeral" style={{ fontWeight: 500 }}>
-                      PLATE {String(rep.index).padStart(2, '0')}
+                      PLATE {String(idx + 1).padStart(2, '0')}
                     </span>
                     <span className="numeral" style={{ color: rep.good ? 'var(--bone)' : 'var(--signal)' }}>
                       {rep.good ? <MarkTick size={14} /> : <MarkCross size={14} />} {rep.score.total}/100
@@ -306,11 +335,11 @@ export function SummaryScreen({
                     >
                       3D view
                     </button>
-                    {liveCap && (
+                    {replayCap && (
                       <button
                         type="button"
                         className="btn-secondary"
-                        onClick={() => onInspectCapture(liveCap)}
+                        onClick={() => onInspectCapture(replayCap)}
                       >
                         Ghost replay
                       </button>

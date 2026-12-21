@@ -61,7 +61,7 @@ export const FAULT_KNOWLEDGE: Record<FaultCode, FaultKnowledge> = {
     ],
     postOp:
       'Reduce depth and add a light band for feedback. Avoid pushing into valgus to "test" the graft; keep the tibia centred over the foot.',
-    keywords: ['valgus', 'knee cave', 'caving', 'knees in', 'inward', 'collapse knee', 'knock knee'],
+    keywords: ['valgus', 'knee cave', 'knees cave', 'cave in', 'caving', 'knees in', 'inward', 'collapse knee', 'knock knee'],
   },
   ASYMMETRIC_SHIFT: {
     code: 'ASYMMETRIC_SHIFT',

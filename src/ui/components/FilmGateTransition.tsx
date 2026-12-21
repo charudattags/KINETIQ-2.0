@@ -18,21 +18,32 @@ export function FilmGateTransition({
   const [visible, setVisible] = useState(false);
   const [frameNo, setFrameNo] = useState(1);
   const firstMount = useRef(true);
+  const tierRef = useRef(tier);
+  tierRef.current = tier;
 
   useEffect(() => {
     if (firstMount.current) {
       firstMount.current = false;
       return;
     }
-    if (tier === 'minimal') return;
+    const activeTier = tierRef.current;
+    if (activeTier === 'minimal') {
+      setVisible(false);
+      return;
+    }
 
     let cancelled = false;
     setVisible(true);
     setFrameNo(1);
 
     const start = performance.now();
-    const totalMs = tier === 'cinematic' ? 540 : 320;
+    const totalMs = activeTier === 'cinematic' ? 480 : 300;
     let raf = 0;
+
+    // Hard safety timeout ensures the shutter overlay can never stay stuck visible
+    const safetyTimer = window.setTimeout(() => {
+      if (!cancelled) setVisible(false);
+    }, totalMs + 140);
 
     const tickCounter = (now: number) => {
       if (cancelled) return;
@@ -67,10 +78,12 @@ export function FilmGateTransition({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(safetyTimer);
       if (raf) cancelAnimationFrame(raf);
       ctxRevert?.();
+      setVisible(false);
     };
-  }, [transitionKey, tier]);
+  }, [transitionKey]);
 
   if (!visible) return null;
 

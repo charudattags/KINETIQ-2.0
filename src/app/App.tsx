@@ -133,6 +133,7 @@ export default function App() {
   const navigate = (next: ScreenId) => {
     setProfileMenuOpen(false);
     setScreen(next);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleNavTab = (tab: NavTabId) => {
@@ -451,6 +452,8 @@ export default function App() {
               navigate('workout');
             }}
             onOpenProgress={() => navigate('progress')}
+            onOpenCoach={() => navigate('physio')}
+            onOpenReplay={() => navigate('replay')}
           />
         )}
 
@@ -516,6 +519,8 @@ export default function App() {
             onAsk={openQuestion}
             onPractice={() => {
               setPracticeNonce((n) => n + 1);
+              if (activeCapture) setExercise(activeCapture.exerciseId);
+              setPendingRun({ kind: 'camera' });
               navigate('workout');
             }}
           />

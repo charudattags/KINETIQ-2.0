@@ -80,9 +80,9 @@ export function computeReplayCamera(
   const bodyHeight = Math.max(0.6, maxY - minY);
   const origin = { x: ax / samples, y: maxY, z: az / samples };
   return {
-    scale: (height * 0.62) / bodyHeight,
+    scale: (height * 0.52) / bodyHeight,
     cx: 0,
-    cy: height * 0.015,
+    cy: height * 0.08,
     yaw: 0.4,
     pitch: 0.04,
     origin,

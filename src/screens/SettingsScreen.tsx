@@ -123,18 +123,23 @@ export function SettingsScreen({
                   Clear all local data
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => {
-                    void onClearData().then(() => {
-                      setConfirmClear(false);
-                      setBackupStatus('Cleared all local profiles and sessions.');
-                    });
-                  }}
-                >
-                  Confirm wipe local data
-                </button>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => {
+                      void onClearData().then(() => {
+                        setConfirmClear(false);
+                        setBackupStatus('Cleared all local profiles and sessions.');
+                      });
+                    }}
+                  >
+                    Confirm wipe local data
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setConfirmClear(false)}>
+                    Cancel
+                  </button>
+                </div>
               )}
             </div>
             {backupStatus && <p className="ash" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>{backupStatus}</p>}

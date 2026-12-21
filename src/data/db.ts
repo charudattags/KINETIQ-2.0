@@ -19,6 +19,7 @@ export interface StoredRepSummary {
   score: RepScore;
   faults: FaultCode[];
   strip?: RecordedFrame[];
+  replayFrames?: RecordedFrame[];
 }
 
 export interface SessionRecord {

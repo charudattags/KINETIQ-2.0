@@ -202,7 +202,7 @@ ${DISCLAIMER}`,
               className="field-input"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder='Ask about a fault or progression, e.g. "why do my knees cave in?"'
+              placeholder="Ask about a fault or rehab step…"
               aria-label="Ask coach"
             />
             <button type="submit" className="btn-primary" disabled={!input.trim() || thinking}>
