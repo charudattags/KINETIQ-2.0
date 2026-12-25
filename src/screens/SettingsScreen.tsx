@@ -4,6 +4,7 @@ import type { SkeletonStyle } from '../ui/renderers/skeletonRenderer';
 
 export interface StudioSettings {
   angles: boolean;
+  autoCalibrate: boolean;
   modelQuality: 'full' | 'lite';
   skeletonStyle: SkeletonStyle;
   motionTier: MotionTier;
@@ -75,6 +76,15 @@ export function SettingsScreen({
                 onChange={(e) => onSettings({ angles: e.target.checked })}
               />
               <span>Show live protractor angle arcs</span>
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', minHeight: 44 }}>
+              <input
+                type="checkbox"
+                checked={settings.autoCalibrate}
+                onChange={(e) => onSettings({ autoCalibrate: e.target.checked })}
+              />
+              <span>Auto-calibrate webcam on start (1.4s baseline lock)</span>
             </label>
           </section>
 

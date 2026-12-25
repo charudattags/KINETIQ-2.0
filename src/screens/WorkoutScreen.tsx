@@ -57,6 +57,7 @@ interface WorkoutScreenProps {
   pendingRun: PendingRunAction | null;
   onPendingRunConsumed: () => void;
   angles: boolean;
+  autoCalibrate?: boolean;
   skeletonStyle: SkeletonStyle;
   modelQuality: 'full' | 'lite';
   motionTier: MotionTier;
@@ -154,6 +155,7 @@ export function WorkoutScreen({
   pendingRun,
   onPendingRunConsumed,
   angles,
+  autoCalibrate = true,
   skeletonStyle,
   modelQuality,
   motionTier,
@@ -285,7 +287,7 @@ export function WorkoutScreen({
   useEffect(() => {
     if (!pendingRun) return;
     if (pendingRun.exerciseId) onExercise(pendingRun.exerciseId);
-    if (pendingRun.kind === 'camera') void session.startCamera(true);
+    if (pendingRun.kind === 'camera') void session.startCamera(autoCalibrate);
     else if (pendingRun.kind === 'simulated') session.startSimulation(false);
     else if (pendingRun.kind === 'clip' && pendingRun.clip) {
       onRehab(pendingRun.clip.rehab);
@@ -294,7 +296,7 @@ export function WorkoutScreen({
       void session.startVideoFile(pendingRun.videoSource, false, pendingRun.note);
     }
     onPendingRunConsumed();
-  }, [pendingRun, onExercise, onRehab, session, onPendingRunConsumed]);
+  }, [pendingRun, onExercise, onRehab, session, onPendingRunConsumed, autoCalibrate]);
 
   useEffect(() => {
     if (acc.current.userId !== profile.id) {
@@ -627,7 +629,7 @@ export function WorkoutScreen({
                   <p style={{ marginTop: 4 }}>{snapshot.error.message}</p>
                 </div>
                 <div style={{ display: 'flex', gap: 'var(--sp-3)' }}>
-                  <button type="button" className="btn-secondary" onClick={() => void session.startCamera(true)}>
+                  <button type="button" className="btn-secondary" onClick={() => void session.startCamera(autoCalibrate)}>
                     {snapshot.error.action}
                   </button>
                   <button type="button" className="btn-secondary" onClick={onOpenTestLab}>
@@ -642,7 +644,7 @@ export function WorkoutScreen({
                 type="button"
                 className="btn-primary"
                 disabled={session.starting}
-                onClick={() => void session.startCamera(true)}
+                onClick={() => void session.startCamera(autoCalibrate)}
               >
                 {session.starting ? 'Loading pose engine…' : 'Start camera'} <MarkArrow size={16} />
               </button>

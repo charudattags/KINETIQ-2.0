@@ -90,6 +90,7 @@ export default function App() {
   const [pendingRun, setPendingRun] = useState<PendingRunAction | null>(null);
   const [studio, setStudio] = useState<StudioSettings>({
     angles: true,
+    autoCalibrate: true,
     modelQuality: 'full',
     skeletonStyle: 'clinical',
     motionTier: 'cinematic',
@@ -505,6 +506,7 @@ export default function App() {
             pendingRun={pendingRun}
             onPendingRunConsumed={() => setPendingRun(null)}
             angles={studio.angles}
+            autoCalibrate={studio.autoCalibrate}
             skeletonStyle={studio.skeletonStyle}
             modelQuality={studio.modelQuality}
             motionTier={activeTier}
