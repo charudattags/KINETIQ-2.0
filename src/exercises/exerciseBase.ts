@@ -18,7 +18,9 @@ export interface RepContext {
   minSignal: number;
   maxSignal: number;
   durationMs: number;
+  eccentricMs: number;
   rehab: boolean;
+  baseline?: Metrics | null;
 }
 
 export interface AnalyzerConfig {
@@ -37,7 +39,7 @@ export interface AnalyzerConfig {
   confirmFrames?: number;
   signalOf(metrics: Metrics): number | null;
   measure(frame: PoseFrame, rehab: boolean): Metrics;
-  liveFaults(metrics: Metrics, rehab: boolean): FaultSpec[];
+  liveFaults(metrics: Metrics, rehab: boolean, baseline?: Metrics | null): FaultSpec[];
   evaluateRep(ctx: RepContext): FaultSpec[];
   targets(rehab: boolean): { depthTarget: number; romTarget: number };
 }
@@ -64,13 +66,24 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
   private enterStreak = 0;
   private exitStreak = 0;
   private peaks = new Map<string, MetricExtremes>();
+  private faultFrames = new Map<FaultCode, number>();
   private faultSince = new Map<FaultCode, { sinceMs: number; peak: number; peakAtMs: number; spec: FaultSpec }>();
   private lastProgress = 0;
   private lastSignal: number | null = null;
+  private peakAtMs = 0;
+  private calibrationBaseline: Metrics | null = null;
 
   constructor(cfg: AnalyzerConfig) {
     this.cfg = cfg;
     this.meta = cfg.meta;
+  }
+
+  setCalibration(baseline: Metrics): void {
+    this.calibrationBaseline = { ...baseline };
+    const restSig = this.cfg.signalOf(baseline);
+    if (restSig !== null && Number.isFinite(restSig)) {
+      this.baseline = restSig;
+    }
   }
 
   reset(): void {
@@ -87,9 +100,12 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
     this.enterStreak = 0;
     this.exitStreak = 0;
     this.peaks.clear();
+    this.faultFrames.clear();
     this.faultSince.clear();
     this.lastProgress = 0;
     this.lastSignal = null;
+    this.peakAtMs = 0;
+    this.calibrationBaseline = null;
   }
 
   focusJoints() {
@@ -114,6 +130,9 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
     const seen = new Set<FaultCode>();
     for (const spec of specs) {
       seen.add(spec.code);
+      if (this.active) {
+        this.faultFrames.set(spec.code, (this.faultFrames.get(spec.code) ?? 0) + 1);
+      }
       const existing = this.faultSince.get(spec.code);
       if (!existing) {
         this.faultSince.set(spec.code, {
@@ -159,6 +178,7 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
     this.exitStreak = 0;
     this.lastProgress = 0;
     this.peaks.clear();
+    this.faultFrames.clear();
     this.faultSince.clear();
   }
 
@@ -225,6 +245,7 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
         if (direction === 'above') this.activeStartSignal = Math.min(this.baseline, signal);
         this.minSignal = signal;
         this.maxSignal = signal;
+        this.peakAtMs = tMs;
         this.peaks.clear();
         this.trackPeaks(metrics);
         this.phase = direction === 'below' ? 'descending' : 'ascending';
@@ -232,6 +253,8 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
         this.phase = this.phase === 'complete' ? 'complete' : 'idle';
       }
     } else {
+      if (direction === 'below' && signal <= this.minSignal + 1) this.peakAtMs = tMs;
+      if (direction === 'above' && signal >= this.maxSignal - 1) this.peakAtMs = tMs;
       this.minSignal = Math.min(this.minSignal, signal);
       this.maxSignal = Math.max(this.maxSignal, signal);
       this.trackPeaks(metrics);
@@ -251,6 +274,10 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
 
       if (this.exitStreak >= confirmFrames) {
         const durationMs = tMs - this.activeStartedAt;
+        const eccentricMs =
+          direction === 'above'
+            ? Math.max(0, tMs - this.peakAtMs)
+            : Math.max(0, this.peakAtMs - this.activeStartedAt);
         const romDeg =
           direction === 'below'
             ? Math.max(0, this.activeStartSignal - this.minSignal)
@@ -276,14 +303,21 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
         const peaks: Record<string, MetricExtremes> = {};
         for (const [key, value] of this.peaks) peaks[key] = value;
 
-        const faults = this.cfg.evaluateRep({
+        const rawFaults = this.cfg.evaluateRep({
           peaks,
           startSignal: this.activeStartSignal,
           minSignal: this.minSignal,
           maxSignal: this.maxSignal,
           durationMs,
+          eccentricMs,
           rehab,
+          baseline: this.calibrationBaseline,
         });
+        // Reject single-frame landmark noise on dynamic frontal-plane faults (require >= 2 rep frames)
+        const dynamicJitterProne = new Set<FaultCode>(['KNEE_VALGUS', 'ASYMMETRIC_SHIFT', 'KNEE_ASYMMETRY']);
+        const faults = rawFaults.filter(
+          (f) => !dynamicJitterProne.has(f.code) || (this.faultFrames.get(f.code) ?? 0) >= 2,
+        );
 
         this.repCount += 1;
         this.phase = 'complete';
@@ -303,6 +337,7 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
           startedAt: this.activeStartedAt,
           endedAt: tMs,
           durationMs,
+          eccentricMs,
           faults,
           good: faults.length === 0,
           romDeg,
@@ -316,6 +351,7 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
         this.enterStreak = 0;
         this.exitStreak = 0;
         this.faultSince.clear();
+        this.faultFrames.clear();
         this.peaks.clear();
         this.baseline = signal;
         this.prevSignal = signal;
@@ -334,7 +370,7 @@ export class BaseAnalyzer implements ExerciseAnalyzer {
       }
     }
 
-    this.updateLiveFaults(this.cfg.liveFaults(metrics, rehab), tMs, rehab);
+    this.updateLiveFaults(this.cfg.liveFaults(metrics, rehab, this.calibrationBaseline), tMs, rehab);
     this.prevSignal = signal;
 
     return {

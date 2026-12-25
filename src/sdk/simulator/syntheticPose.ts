@@ -43,8 +43,12 @@ export function motionParams(
   const params = neutralParams();
   params.tMs = tMs;
   params.jitter = 0.0035;
-  const u = repPhase(phase);
   const has = (c: FaultCode) => faults.includes(c);
+  const adjustedPhase =
+    has('TOO_FAST_ECCENTRIC') && phase > 0.45
+      ? Math.min(1, 0.45 + (phase - 0.45) * 2.4)
+      : phase;
+  const u = repPhase(adjustedPhase);
 
   switch (exercise) {
     case 'squat': {

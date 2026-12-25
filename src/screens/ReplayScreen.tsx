@@ -3,11 +3,13 @@ import {
   correctFrame,
   EXERCISE_BY_ID,
   faultLabel,
+  lerp,
   planFromCapture,
   summarizeCorrection,
   type CameraTransform,
   type CapturedRep,
   type FaultCode,
+  type RecordedFrame,
   type UserProfile,
 } from '../sdk';
 import { computeReplayCamera, GhostReplayRenderer, type ReplayMode } from '../ui/renderers/ghostReplayRenderer';
@@ -29,6 +31,33 @@ const METRIC_FOR_FAULT: Record<string, { key: string; mode: 'max' | 'min' }> = {
   ASYMMETRIC_SHIFT: { key: 'asym', mode: 'max' },
   KNEE_ASYMMETRY: { key: 'kneeAsym', mode: 'max' },
 };
+
+function interpolateFrame(frames: RecordedFrame[], normT: number): RecordedFrame {
+  if (frames.length === 1) return frames[0];
+  const fIdx = Math.max(0, Math.min(frames.length - 1, normT * (frames.length - 1)));
+  const i0 = Math.floor(fIdx);
+  const i1 = Math.min(frames.length - 1, i0 + 1);
+  const alpha = fIdx - i0;
+  if (i0 === i1 || alpha < 1e-3) return frames[i0];
+  const a = frames[i0];
+  const b = frames[i1];
+  const world = a.world.map((p, idx) => {
+    const q = b.world[idx] ?? p;
+    return {
+      x: lerp(p.x, q.x, alpha),
+      y: lerp(p.y, q.y, alpha),
+      z: lerp(p.z, q.z, alpha),
+      visibility: lerp(p.visibility, q.visibility, alpha),
+    };
+  });
+  const angles: Record<string, number> = {};
+  for (const k of Object.keys(a.angles)) {
+    const va = a.angles[k];
+    const vb = b.angles[k];
+    angles[k] = Number.isFinite(va) && Number.isFinite(vb) ? lerp(va, vb, alpha) : va;
+  }
+  return { ...a, t: lerp(a.t, b.t, alpha), world, angles };
+}
 
 interface Marker {
   code: FaultCode;
@@ -154,8 +183,7 @@ export function ReplayScreen({
       }
 
       const t = Math.min(duration, playheadRef.current);
-      const idx = Math.max(0, Math.min(frames.length - 1, Math.round((t / duration) * (frames.length - 1))));
-      const frame = frames[idx];
+      const frame = interpolateFrame(frames, duration > 0 ? t / duration : 0);
       const corrected = correctFrame(frame.world, frame.angles, plan).landmarks;
 
       const measured = renderer.resize();

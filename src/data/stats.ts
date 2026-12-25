@@ -1,4 +1,4 @@
-import type { FaultCode } from '../sdk/types';
+import type { ExerciseId, FaultCode } from '../sdk/types';
 import type { SessionRecord, UserProfile } from './db';
 
 export interface DayBucket {
@@ -11,6 +11,13 @@ export interface DayBucket {
   isToday: boolean;
 }
 
+export interface ExerciseRomStats {
+  exerciseId: ExerciseId;
+  sessions: number;
+  avgRom: number;
+  romGain: number;
+}
+
 export interface WeekSummary {
   accuracy: number;
   cleanReps: number;
@@ -18,6 +25,8 @@ export interface WeekSummary {
   sessions: number;
   romGain: number;
   rom: number;
+  primaryExercise: ExerciseId | null;
+  byExercise: ExerciseRomStats[];
   streak: number;
   deltaAccuracy: number;
   bestScore: number;
@@ -76,11 +85,31 @@ export function summariseWeek(rawSessions: SessionRecord[], now = new Date()): W
     const diff = (today.getTime() - startOfDay(new Date(s.dateISO)).getTime()) / 86400000;
     return diff >= 0 && diff <= 6;
   });
-  const early = activeDays.slice(0, Math.max(1, Math.floor(activeDays.length / 2)));
-  const late = activeDays.slice(Math.max(1, Math.floor(activeDays.length / 2)));
   const avg = (list: SessionRecord[]) =>
     list.length ? list.reduce((a, s) => a + s.avgRomDegrees, 0) / list.length : 0;
-  const romGain = late.length && early.length ? Math.round(avg(late) - avg(early)) : 0;
+
+  // Group ROM metrics strictly by exercise so knee flexion is never averaged with shoulder abduction
+  const byExMap = new Map<ExerciseId, SessionRecord[]>();
+  for (const s of activeDays) {
+    const arr = byExMap.get(s.exerciseId) ?? [];
+    arr.push(s);
+    byExMap.set(s.exerciseId, arr);
+  }
+  const byExercise: ExerciseRomStats[] = [...byExMap.entries()].map(([exerciseId, list]) => {
+    const early = list.slice(0, Math.max(1, Math.floor(list.length / 2)));
+    const late = list.slice(Math.max(1, Math.floor(list.length / 2)));
+    const gain = list.length >= 2 && late.length ? Math.round(avg(late) - avg(early)) : 0;
+    return {
+      exerciseId,
+      sessions: list.length,
+      avgRom: Math.round(avg(list)),
+      romGain: gain,
+    };
+  });
+  const primary = byExercise.sort((a, b) => b.sessions - a.sessions)[0] ?? null;
+  const romGain = primary?.romGain ?? 0;
+  const primaryRom = primary?.avgRom ?? 0;
+  const primaryExercise = primary?.exerciseId ?? null;
 
   let streak = 0;
   for (let i = 0; i < 30; i++) {
@@ -125,7 +154,9 @@ export function summariseWeek(rawSessions: SessionRecord[], now = new Date()): W
     totalReps,
     sessions: weekSessions,
     romGain,
-    rom: Math.round(avg(activeDays)),
+    rom: primaryRom,
+    primaryExercise,
+    byExercise,
     streak,
     deltaAccuracy: prevAccuracy ? Math.round(accuracy - prevAccuracy) : 0,
     bestScore,

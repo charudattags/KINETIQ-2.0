@@ -4,6 +4,7 @@ import {
   get,
   hipAsymmetry,
   JOINT_TRIPLETS,
+  pelvisBasis,
   torsoLean,
   valgusRatio,
   visible,
@@ -41,6 +42,7 @@ function measure(frame: PoseFrame, rehab: boolean): Metrics {
     visible(frame.world, 28, 0) ? get(frame.world, 28).visibility : 0,
   );
   const bothOk = leftConf >= 0.42 && rightConf >= 0.42;
+  const frontalOk = bothOk && pelvisBasis(frame).frontalScore >= 0.78;
   const knee = bothOk
     ? average([leftKnee, rightKnee])
     : leftConf >= rightConf
@@ -52,6 +54,10 @@ function measure(frame: PoseFrame, rehab: boolean): Metrics {
       ? leftHip
       : rightHip;
   const conf = Math.max(leftConf, rightConf);
+  const vL = valgusRatio(frame, 'left');
+  const vR = valgusRatio(frame, 'right');
+  const validValgus = [vL, vR].filter((v) => Number.isFinite(v));
+  const valgus = validValgus.length && knee < 155 ? Math.max(...validValgus) : Number.NaN;
 
   return {
     leftKnee,
@@ -61,11 +67,11 @@ function measure(frame: PoseFrame, rehab: boolean): Metrics {
     rightHip,
     hip,
     torso: torsoLean(frame),
-    valgus: bothOk ? Math.max(valgusRatio(frame, 'left'), valgusRatio(frame, 'right')) : 0,
-    valgusLeft: valgusRatio(frame, 'left'),
-    valgusRight: valgusRatio(frame, 'right'),
-    asym: bothOk ? hipAsymmetry(frame) : 0,
-    kneeAsym: bothOk ? Math.abs(leftKnee - rightKnee) : 0,
+    valgus,
+    valgusLeft: vL,
+    valgusRight: vR,
+    asym: frontalOk ? hipAsymmetry(frame) : Number.NaN,
+    kneeAsym: frontalOk && knee < 150 ? Math.abs(leftKnee - rightKnee) : Number.NaN,
     depthTarget: RULES.squat.depthTarget(rehab),
     conf,
   };
@@ -86,9 +92,11 @@ const config: AnalyzerConfig = {
     romTarget: RULES.squat.romTarget(rehab),
   }),
 
-  liveFaults: (m) => {
+  liveFaults: (m, _rehab, baseline) => {
     const faults = [];
-    if (m.torso > RULES.squat.torsoLeanMax) {
+    const baseOffset = baseline && Number.isFinite(baseline.torso) ? Math.min(8, Math.max(0, baseline.torso - 8)) : 0;
+    const torsoMax = RULES.squat.torsoLeanMax + baseOffset;
+    if (Number.isFinite(m.torso) && m.torso > torsoMax) {
       faults.push(
         fault(
           'TORSO_COLLAPSE',
@@ -101,7 +109,7 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    if (m.valgus > RULES.squat.valgusMax) {
+    if (Number.isFinite(m.valgus) && m.valgus > RULES.squat.valgusMax) {
       faults.push(
         fault(
           'KNEE_VALGUS',
@@ -115,7 +123,7 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    if (m.asym > RULES.squat.hipAsymMax) {
+    if (Number.isFinite(m.asym) && m.asym > RULES.squat.hipAsymMax) {
       faults.push(
         fault(
           'ASYMMETRIC_SHIFT',
@@ -129,7 +137,7 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    if (m.kneeAsym > RULES.squat.kneeAsymMax && m.knee < 150) {
+    if (Number.isFinite(m.kneeAsym) && m.kneeAsym > RULES.squat.kneeAsymMax && m.knee < 150) {
       faults.push(
         fault(
           'KNEE_ASYMMETRY',
@@ -145,8 +153,10 @@ const config: AnalyzerConfig = {
     return faults;
   },
 
-  evaluateRep: ({ peaks, minSignal, rehab }) => {
+  evaluateRep: ({ peaks, minSignal, rehab, baseline }) => {
     const faults = [];
+    const baseOffset = baseline && Number.isFinite(baseline.torso) ? Math.min(8, Math.max(0, baseline.torso - 8)) : 0;
+    const torsoMax = RULES.squat.torsoLeanMax + baseOffset;
     const depthTarget = RULES.squat.depthTarget(rehab);
     if (minSignal > depthTarget) {
       const shortBy = Math.round(minSignal - depthTarget);
@@ -163,7 +173,7 @@ const config: AnalyzerConfig = {
       );
     }
     const torso = peaks.torso?.max ?? 0;
-    if (torso > RULES.squat.torsoLeanMax) {
+    if (torso > torsoMax) {
       faults.push(
         fault(
           'TORSO_COLLAPSE',
@@ -176,8 +186,8 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    const valgus = peaks.valgus?.max ?? 0;
-    if (valgus > RULES.squat.valgusMax) {
+    const valgus = peaks.valgus?.max;
+    if (typeof valgus === 'number' && Number.isFinite(valgus) && valgus > RULES.squat.valgusMax) {
       faults.push(
         fault(
           'KNEE_VALGUS',
@@ -191,8 +201,8 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    const asym = peaks.asym?.max ?? 0;
-    if (asym > RULES.squat.hipAsymMax) {
+    const asym = peaks.asym?.max;
+    if (typeof asym === 'number' && Number.isFinite(asym) && asym > RULES.squat.hipAsymMax) {
       faults.push(
         fault(
           'ASYMMETRIC_SHIFT',
@@ -206,8 +216,8 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    const kneeAsym = peaks.kneeAsym?.max ?? 0;
-    if (kneeAsym > RULES.squat.kneeAsymMax) {
+    const kneeAsym = peaks.kneeAsym?.max;
+    if (typeof kneeAsym === 'number' && Number.isFinite(kneeAsym) && kneeAsym > RULES.squat.kneeAsymMax) {
       faults.push(
         fault(
           'KNEE_ASYMMETRY',

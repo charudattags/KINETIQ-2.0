@@ -3,6 +3,7 @@ import {
   withDb,
   writeFallback,
   type SessionRecord,
+  type StoredClipEntry,
   type UserProfile,
 } from './db';
 
@@ -99,13 +100,53 @@ export async function deleteProfile(id: string): Promise<void> {
 export async function clearAllData(): Promise<void> {
   await withDb(
     async (database) => {
-      const tx = database.transaction(['profiles', 'sessions'], 'readwrite');
+      const tx = database.transaction(['profiles', 'sessions', 'clips'], 'readwrite');
       await tx.objectStore('profiles').clear();
       await tx.objectStore('sessions').clear();
+      await tx.objectStore('clips').clear();
       await tx.done;
     },
     () => {
-      writeFallback({ profiles: [], sessions: [] });
+      writeFallback({ profiles: [], sessions: [], clips: [] });
+    },
+  );
+}
+
+const MAX_STORED_CLIPS = 16;
+
+export async function loadClips(): Promise<StoredClipEntry[]> {
+  return withDb(
+    async (database) => {
+      const all = await database.getAll('clips');
+      return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, MAX_STORED_CLIPS);
+    },
+    () =>
+      [...(readFallback().clips ?? [])]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, MAX_STORED_CLIPS),
+  );
+}
+
+export async function saveClip(entry: StoredClipEntry): Promise<void> {
+  await withDb(
+    async (database) => {
+      const all = await database.getAll('clips');
+      const next = [entry, ...all.filter((c) => c.id !== entry.id)]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const tx = database.transaction('clips', 'readwrite');
+      await tx.store.put(entry);
+      for (const stale of next.slice(MAX_STORED_CLIPS)) {
+        await tx.store.delete(stale.id);
+      }
+      await tx.done;
+    },
+    () => {
+      const data = readFallback();
+      const existing = data.clips ?? [];
+      data.clips = [entry, ...existing.filter((c) => c.id !== entry.id)]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, MAX_STORED_CLIPS);
+      writeFallback(data);
     },
   );
 }

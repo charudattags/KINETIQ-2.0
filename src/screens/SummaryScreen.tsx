@@ -296,12 +296,16 @@ export function SummaryScreen({
                       good: rep.good,
                       romDeg: rep.romDeg,
                       depthDeg: rep.depthDeg,
-                      rehab: false,
+                      rehab: Boolean(session.rehab),
                       peaks: {},
                       score: rep.score,
-                      faults: rep.faults.map((code) =>
-                        fault(code, 'medium', faultLabel(code), faultLabel(code), 0, 0, []),
-                      ),
+                      faults: rep.faultDetails?.length
+                        ? rep.faultDetails.map((d) =>
+                            fault(d.code, 'medium', faultLabel(d.code), faultLabel(d.code), d.measured, d.target, [], d.unit),
+                          )
+                        : rep.faults.map((code) =>
+                            fault(code, 'medium', faultLabel(code), faultLabel(code), 0, 0, []),
+                          ),
                     },
                   }
                 : null);

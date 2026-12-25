@@ -105,10 +105,22 @@ ${DISCLAIMER}`,
     ]);
     setThinking(true);
     let streamed = '';
-    const answer = await agent.ask(trimmed, context, (chunk) => {
-      streamed += chunk;
-      setMessages((prev) => prev.map((m) => (m.id === agentId ? { ...m, text: streamed, streaming: true } : m)));
-    });
+    const history = messages
+      .filter((m) => !m.streaming && m.text.trim())
+      .slice(-6)
+      .map((m) => ({
+        role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
+        content: m.text,
+      }));
+    const answer = await agent.ask(
+      trimmed,
+      context,
+      (chunk) => {
+        streamed += chunk;
+        setMessages((prev) => prev.map((m) => (m.id === agentId ? { ...m, text: streamed, streaming: true } : m)));
+      },
+      history,
+    );
     setMessages((prev) =>
       prev.map((m) =>
         m.id === agentId

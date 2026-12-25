@@ -31,11 +31,15 @@ export {
   type UserProfile,
   type SessionRecord,
   type StoredRepSummary,
+  type StoredFaultSummary,
+  type StoredClipEntry,
 } from '../data/db';
 export {
   loadProfiles,
   loadSessions,
   saveSession,
+  loadClips,
+  saveClip,
   addProfile,
   deleteProfile,
   clearAllData,
@@ -45,6 +49,7 @@ export {
   cohortSummary,
   realSessionsOnly,
   type WeekSummary,
+  type ExerciseRomStats,
   type DayBucket,
   type CohortRow,
 } from '../data/stats';

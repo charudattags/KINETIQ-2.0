@@ -41,7 +41,7 @@ export const RULES = {
   kneeExtension: {
     extensionTarget: (rehab: boolean) => (rehab ? 160 : 168),
     torsoLeanMax: 22,
-    minEccentricMs: 1100,
+    minEccentricMs: 650,
   },
   lunge: {
     depthTarget: 100,
@@ -165,8 +165,9 @@ export class CalibrationTracker {
 
     const { framing, confidence } = assessFraming(frame);
     const bodyVisible = framing === 'ok' && confidence >= 0.5;
+    const kneesLevel = !Number.isFinite(metrics.knee) || metrics.knee >= 135;
 
-    if (!bodyVisible || !singlePerson || !lightingOk) {
+    if (!bodyVisible || !singlePerson || !lightingOk || !kneesLevel) {
       this.stableSince = null;
       this.samples = [];
       const message = !singlePerson
@@ -175,7 +176,9 @@ export class CalibrationTracker {
           ? 'Low light detected. Face a brighter light source.'
           : framing === 'step-back'
             ? 'Step back until head and both ankles are inside the frame.'
-            : 'Stand upright facing the camera to calibrate.';
+            : !kneesLevel
+              ? 'Stand upright with straight legs to lock baseline.'
+              : 'Stand upright facing the camera to calibrate.';
       return {
         status: 'checking',
         progress: 0,
@@ -201,6 +204,22 @@ export class CalibrationTracker {
         singlePerson: true,
         baseline: {},
         message: 'Hold standing posture to lock baseline angles…',
+      };
+    }
+
+    // Require low posture drift during hold window before locking
+    const kneeVals = this.samples.map((m) => m.knee).filter((v) => Number.isFinite(v));
+    if (kneeVals.length > 4 && Math.max(...kneeVals) - Math.min(...kneeVals) > 18) {
+      this.stableSince = nowMs;
+      this.samples = [metrics];
+      return {
+        status: 'checking',
+        progress: 0,
+        bodyVisible: true,
+        lightingOk: true,
+        singlePerson: true,
+        baseline: {},
+        message: 'Hold still briefly to lock baseline…',
       };
     }
 

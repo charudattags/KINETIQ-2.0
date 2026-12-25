@@ -6,12 +6,14 @@ import {
   deleteProfile,
   DISCLAIMER,
   EXERCISE_BY_ID,
+  loadClips,
   loadProfiles,
   loadSessions,
   makeDemoCapture,
   onStorageError,
   PhysioAgent,
   restoreBackup,
+  saveClip,
   saveSession,
   summariseWeek,
   toCsv,
@@ -25,7 +27,7 @@ import {
   type UserProfile,
 } from '../sdk';
 import { DEFAULT_PALETTE } from '../ui/renderers/skeletonRenderer';
-import { navTabForScreen, NAV_TABS, type NavTabId, type ScreenId } from '../ui/router';
+import { hashToScreen, navTabForScreen, NAV_TABS, screenToHash, type NavTabId, type ScreenId } from '../ui/router';
 import { effectiveMotionTier, useReducedMotionPreference } from '../ui/tier';
 import { FilmGateTransition } from '../ui/components/FilmGateTransition';
 import { MareyNav } from '../ui/components/MareyNav';
@@ -62,7 +64,9 @@ const emptySummary: LiveSummary = {
 };
 
 export default function App() {
-  const [screen, setScreen] = useState<ScreenId>('splash');
+  const [screen, setScreen] = useState<ScreenId>(() =>
+    typeof window !== 'undefined' ? hashToScreen(window.location.hash) ?? 'splash' : 'splash',
+  );
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [profileId, setProfileId] = useState('');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -108,10 +112,15 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [nextProfiles, nextSessions] = await Promise.all([loadProfiles(), loadSessions()]);
+      const [nextProfiles, nextSessions, nextClips] = await Promise.all([
+        loadProfiles(),
+        loadSessions(),
+        loadClips(),
+      ]);
       if (!alive) return;
       setProfiles(nextProfiles);
       setAllSessions(nextSessions);
+      setRecordedClips(nextClips.map((c) => ({ id: c.id, label: c.label, clip: c.clip })));
       setProfileId((current) =>
         nextProfiles.some((p) => p.id === current) ? current : nextProfiles[0]?.id ?? '',
       );
@@ -123,6 +132,15 @@ export default function App() {
     };
   }, [agent]);
 
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = hashToScreen(window.location.hash);
+      if (parsed && parsed !== screen) setScreen(parsed);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [screen]);
+
   const profile = profiles.find((p) => p.id === profileId) ?? profiles[0];
   const sessions = useMemo(
     () => allSessions.filter((s) => s.userId === profile?.id),
@@ -133,7 +151,11 @@ export default function App() {
   const navigate = (next: ScreenId) => {
     setProfileMenuOpen(false);
     setScreen(next);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (typeof window !== 'undefined') {
+      const targetHash = screenToHash(next);
+      if (window.location.hash !== targetHash) window.location.hash = targetHash;
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
   const handleNavTab = (tab: NavTabId) => {
@@ -211,6 +233,7 @@ export default function App() {
     setSummarySession(null);
     setCaptures([]);
     setActiveCapture(null);
+    setRecordedClips([]);
     setProfileId(next[0]?.id ?? '');
   };
 
@@ -225,7 +248,8 @@ export default function App() {
             ? 'sim'
             : 'clip';
     const label = `${EXERCISE_BY_ID[clip.exerciseId].short} · ${tag} · ${clip.frames.length}f`;
-    setRecordedClips((prev) => [{ id, label, clip }, ...prev]);
+    setRecordedClips((prev) => [{ id, label, clip }, ...prev].slice(0, 16));
+    void saveClip({ id, label, clip, createdAt: new Date().toISOString() });
   };
 
   const physioContext: SessionContext = useMemo(() => {

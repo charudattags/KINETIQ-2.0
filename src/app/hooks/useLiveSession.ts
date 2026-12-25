@@ -91,6 +91,12 @@ export function useLiveSession(opts: LiveSessionOptions) {
       const state = session.getRenderState();
       // Only mirror live webcam feed, never external video files or recorded clips
       const effectiveMirror = snap.mode === 'camera' ? optsRef.current.mirror : false;
+      const videoEl = videoRef.current;
+      const fit =
+        videoEl && typeof getComputedStyle === 'function' && getComputedStyle(videoEl).objectFit === 'contain'
+          ? 'contain'
+          : 'cover';
+      const onVideo = snap.mode === 'camera' || snap.mode === 'video';
       renderer.draw(state.frame, {
         mirror: effectiveMirror,
         style: optsRef.current.style,
@@ -100,6 +106,9 @@ export function useLiveSession(opts: LiveSessionOptions) {
         faults: state.faults,
         videoWidth: state.videoWidth,
         videoHeight: state.videoHeight,
+        fit,
+        onVideo,
+        calibrating: snap.status === 'calibrating',
         showAngles: optsRef.current.showAngles,
         ghost: state.ghost,
         chrono: state.chrono,

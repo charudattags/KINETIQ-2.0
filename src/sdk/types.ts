@@ -147,6 +147,7 @@ export interface RepResult {
   startedAt: number;
   endedAt: number;
   durationMs: number;
+  eccentricMs?: number;
   faults: FaultSpec[];
   good: boolean;
   romDeg: number;
@@ -221,6 +222,7 @@ export interface ExerciseMeta {
 export interface ExerciseAnalyzer {
   meta: ExerciseMeta;
   reset(): void;
+  setCalibration?(baseline: Metrics): void;
   update(frame: PoseFrame, tMs: number, rehab: boolean): AnalyzerOutput;
   focusJoints(): JointKey[];
 }

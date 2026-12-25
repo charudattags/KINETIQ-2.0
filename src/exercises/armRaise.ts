@@ -43,7 +43,7 @@ function measure(frame: PoseFrame): Metrics {
     abduction,
     elbow: bothOk ? Math.min(leftElbow, rightElbow) : leftConf >= rightConf ? leftElbow : rightElbow,
     shrug: shoulderElevation(frame),
-    asym: bothOk ? Math.abs(leftAbd - rightAbd) : 0,
+    asym: bothOk ? Math.abs(leftAbd - rightAbd) : Number.NaN,
     singleArmReach: singleArmReach ? 1 : 0,
     conf,
   };
@@ -65,9 +65,13 @@ const config: AnalyzerConfig = {
     romTarget: RULES.armRaise.romTarget(rehab),
   }),
 
-  liveFaults: (m, rehab) => {
+  liveFaults: (m, rehab, baseline) => {
+    const shrugLimit =
+      baseline && Number.isFinite(baseline.shrug)
+        ? Math.max(0.22, Math.min(RULES.armRaise.shrugMinRatio, baseline.shrug * 0.78))
+        : RULES.armRaise.shrugMinRatio;
     const faults = [];
-    if (m.abduction > 60 && m.shrug < RULES.armRaise.shrugMinRatio) {
+    if (m.abduction > 60 && Number.isFinite(m.shrug) && m.shrug < shrugLimit) {
       faults.push(
         fault(
           'SHOULDER_SHRUG',
@@ -75,13 +79,13 @@ const config: AnalyzerConfig = {
           'Relax your shoulders down',
           'Shoulder girdle is shrugging toward the ear instead of rotating with the arm.',
           m.shrug,
-          0.34,
+          shrugLimit,
           ['leftShoulder', 'rightShoulder'],
           'ratio',
         ),
       );
     }
-    if (m.abduction > 85 && m.elbow < RULES.armRaise.elbowMinDeg) {
+    if (m.abduction > 85 && Number.isFinite(m.elbow) && m.elbow < RULES.armRaise.elbowMinDeg) {
       faults.push(
         fault(
           'EXCESSIVE_ELBOW_BEND',
@@ -94,7 +98,7 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    if (m.abduction > 70 && m.asym > RULES.armRaise.asymMaxDeg) {
+    if (m.abduction > 70 && Number.isFinite(m.asym) && m.asym > RULES.armRaise.asymMaxDeg) {
       faults.push(
         fault(
           'ASYMMETRIC_RAISE',
@@ -123,8 +127,12 @@ const config: AnalyzerConfig = {
     return faults;
   },
 
-  evaluateRep: ({ peaks, rehab }) => {
+  evaluateRep: ({ peaks, rehab, baseline }) => {
     const target = RULES.armRaise.romTarget(rehab);
+    const shrugLimit =
+      baseline && Number.isFinite(baseline.shrug)
+        ? Math.max(0.22, Math.min(RULES.armRaise.shrugMinRatio, baseline.shrug * 0.78))
+        : RULES.armRaise.shrugMinRatio;
     const faults = [];
     const max = peaks.abduction?.max ?? 0;
     if (max < target) {
@@ -140,8 +148,8 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    const shrug = peaks.shrug?.min ?? 1;
-    if (shrug < RULES.armRaise.shrugMinRatio) {
+    const shrug = peaks.shrug?.min;
+    if (typeof shrug === 'number' && Number.isFinite(shrug) && shrug < shrugLimit) {
       faults.push(
         fault(
           'SHOULDER_SHRUG',
@@ -149,7 +157,7 @@ const config: AnalyzerConfig = {
           'Relax your shoulders down',
           'Shoulder girdle lifted toward the ear during abduction.',
           shrug,
-          0.34,
+          shrugLimit,
           ['leftShoulder', 'rightShoulder'],
           'ratio',
         ),
@@ -169,8 +177,8 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    const asym = peaks.asym?.max ?? 0;
-    if (asym > RULES.armRaise.asymMaxDeg) {
+    const asym = peaks.asym?.max;
+    if (typeof asym === 'number' && Number.isFinite(asym) && asym > RULES.armRaise.asymMaxDeg) {
       faults.push(
         fault(
           'ASYMMETRIC_RAISE',

@@ -1,5 +1,5 @@
 import { openDB, type IDBPDatabase } from 'idb';
-import type { EngineError, ExerciseId, FaultCode, RecordedFrame, RepScore } from '../sdk/types';
+import type { EngineError, ExerciseId, FaultCode, LandmarkClip, RecordedFrame, RepScore } from '../sdk/types';
 
 export interface UserProfile {
   id: string;
@@ -10,6 +10,13 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export interface StoredFaultSummary {
+  code: FaultCode;
+  measured: number;
+  target: number;
+  unit: 'deg' | 'ratio' | 'cm' | 'ms';
+}
+
 export interface StoredRepSummary {
   index: number;
   good: boolean;
@@ -18,6 +25,7 @@ export interface StoredRepSummary {
   durationMs: number;
   score: RepScore;
   faults: FaultCode[];
+  faultDetails?: StoredFaultSummary[];
   strip?: RecordedFrame[];
   replayFrames?: RecordedFrame[];
 }
@@ -38,18 +46,27 @@ export interface SessionRecord {
   durationSec: number;
   faultsByCode: Partial<Record<FaultCode, number>>;
   source: 'live' | 'clip' | 'seed';
+  rehab?: boolean;
   isSeed?: boolean;
   note?: string;
   reps?: StoredRepSummary[];
 }
 
+export interface StoredClipEntry {
+  id: string;
+  label: string;
+  clip: LandmarkClip;
+  createdAt: string;
+}
+
 export interface MareyDB {
   profiles: UserProfile;
   sessions: SessionRecord;
+  clips: StoredClipEntry;
 }
 
 const DB_NAME = 'marey';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const LS_KEY = 'marey.storage.v1';
 
 let dbPromise: Promise<IDBPDatabase<MareyDB>> | null = null;
@@ -99,6 +116,9 @@ function db(): Promise<IDBPDatabase<MareyDB>> {
           store.createIndex('byUser', 'userId');
           store.createIndex('byDate', 'dateISO');
         }
+        if (!database.objectStoreNames.contains('clips')) {
+          database.createObjectStore('clips', { keyPath: 'id' });
+        }
       },
     });
   }
@@ -108,17 +128,18 @@ function db(): Promise<IDBPDatabase<MareyDB>> {
 export interface FallbackStore {
   profiles: UserProfile[];
   sessions: SessionRecord[];
+  clips?: StoredClipEntry[];
 }
 
 export function readFallback(): FallbackStore {
-  if (typeof localStorage === 'undefined') return { profiles: [], sessions: [] };
+  if (typeof localStorage === 'undefined') return { profiles: [], sessions: [], clips: [] };
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return { profiles: [], sessions: [] };
+    if (!raw) return { profiles: [], sessions: [], clips: [] };
     return JSON.parse(raw) as FallbackStore;
   } catch (err) {
     notifyStorageError(makeStorageError(err));
-    return { profiles: [], sessions: [] };
+    return { profiles: [], sessions: [], clips: [] };
   }
 }
 

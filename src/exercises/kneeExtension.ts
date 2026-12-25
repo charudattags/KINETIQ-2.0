@@ -20,22 +20,31 @@ function measure(frame: PoseFrame): Metrics {
   const rightKnee = worldAngle(frame.world, JOINT_TRIPLETS.rightKnee);
   const leftHip = worldAngle(frame.world, JOINT_TRIPLETS.leftHip);
   const rightHip = worldAngle(frame.world, JOINT_TRIPLETS.rightHip);
-  const conf = Math.min(
+  const leftConf = Math.min(
     visible(frame.world, 23, 0) ? get(frame.world, 23).visibility : 0,
     visible(frame.world, 25, 0) ? get(frame.world, 25).visibility : 0,
     visible(frame.world, 27, 0) ? get(frame.world, 27).visibility : 0,
+  );
+  const rightConf = Math.min(
     visible(frame.world, 24, 0) ? get(frame.world, 24).visibility : 0,
     visible(frame.world, 26, 0) ? get(frame.world, 26).visibility : 0,
+    visible(frame.world, 28, 0) ? get(frame.world, 28).visibility : 0,
   );
+  const bothOk = leftConf >= 0.42 && rightConf >= 0.42;
+  const knee = bothOk
+    ? Math.max(leftKnee, rightKnee)
+    : leftConf >= rightConf
+      ? leftKnee
+      : rightKnee;
   return {
     leftKnee,
     rightKnee,
-    knee: Math.max(leftKnee, rightKnee),
+    knee,
     leftHip,
     rightHip,
     hip: average([leftHip, rightHip]),
     torso: torsoLean(frame),
-    conf,
+    conf: Math.max(leftConf, rightConf),
   };
 }
 
@@ -72,7 +81,7 @@ const config: AnalyzerConfig = {
     return faults;
   },
 
-  evaluateRep: ({ peaks, durationMs, rehab }) => {
+  evaluateRep: ({ peaks, eccentricMs, rehab }) => {
     const faults = [];
     const target = RULES.kneeExtension.extensionTarget(rehab);
     const max = peaks.knee?.max ?? 0;
@@ -89,15 +98,15 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    if (durationMs < RULES.kneeExtension.minEccentricMs) {
+    if (eccentricMs < RULES.kneeExtension.minEccentricMs) {
       faults.push(
         fault(
           'TOO_FAST_ECCENTRIC',
           'medium',
-          'Lower slowly — three seconds',
-          `Return took ${(durationMs / 1000).toFixed(1)}s. Target: controlled 3-second lowering.`,
-          durationMs,
-          1200,
+          'Lower slowly — control the descent',
+          `Lowering phase took ${(eccentricMs / 1000).toFixed(1)}s. Target: controlled >= 0.7s descent.`,
+          eccentricMs,
+          RULES.kneeExtension.minEccentricMs,
           ['leftKnee', 'rightKnee'],
           'ms',
         ),

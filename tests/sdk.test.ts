@@ -1,24 +1,31 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   angleDeg,
   CalibrationTracker,
   cohortSummary,
+  correctFrame,
   createAnalyzer,
   DISCLAIMER,
   extractRepStrip,
   FpsTracker,
+  hipAsymmetry,
   leanDeg,
   LM,
   MotionRecorder,
   OneEuroFilter,
   parseBackupJson,
   parseLandmarkClip,
+  pelvisBasis,
+  planFromCapture,
   PoseSmoother,
   realSessionsOnly,
   runClipHeadlessly,
   scoreRep,
   summariseWeek,
   SyntheticPoseSource,
+  valgusRatio,
   type Landmark,
   type LandmarkClip,
   type PoseFrame,
@@ -297,5 +304,121 @@ describe('MAREY SDK headless compatibility & rules', () => {
       if (out.rep) armReps += 1;
     });
     expect(armReps).toBe(0);
+  });
+
+  it('passes regression checks on real extracted MediaPipe squat fixtures', () => {
+    const demoRaw = fs.readFileSync(path.resolve(process.cwd(), 'tests/fixtures/squat-demo.json'), 'utf8');
+    const barbellRaw = fs.readFileSync(path.resolve(process.cwd(), 'tests/fixtures/squat-barbell.json'), 'utf8');
+
+    const demoReport = runClipHeadlessly(parseLandmarkClip(demoRaw));
+    expect(demoReport.frameCount).toBeGreaterThanOrEqual(80);
+    expect(demoReport.totalReps).toBe(2);
+    expect(demoReport.avgRomDeg).toBeGreaterThan(70);
+    expect(demoReport.faultsByCode.KNEE_VALGUS ?? 0).toBe(0);
+
+    const barbellReport = runClipHeadlessly(parseLandmarkClip(barbellRaw));
+    expect(barbellReport.frameCount).toBeGreaterThanOrEqual(150);
+    expect(barbellReport.totalReps).toBe(4);
+    expect(barbellReport.avgRomDeg).toBeGreaterThan(80);
+    expect(barbellReport.faultsByCode.KNEE_VALGUS ?? 0).toBe(0);
+  });
+
+  it('gates frontal valgus/asymmetry on side-profile views and ignores occluded legs', () => {
+    const makeFrame = (yawRad: number, legVis = 0.98): PoseFrame => {
+      const world: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0.98 }));
+      const rot = (x: number, y: number, z: number, vis = 0.98): Landmark => ({
+        x: x * Math.cos(yawRad) + z * Math.sin(yawRad),
+        y,
+        z: -x * Math.sin(yawRad) + z * Math.cos(yawRad),
+        visibility: vis,
+      });
+      world[LM.leftHip] = rot(0.1, 0, 0);
+      world[LM.rightHip] = rot(-0.1, 0, 0);
+      world[LM.leftShoulder] = rot(0.18, -0.5, 0);
+      world[LM.rightShoulder] = rot(-0.18, -0.5, 0);
+      world[LM.leftKnee] = rot(0.1, 0.36, -0.22, legVis);
+      world[LM.rightKnee] = rot(-0.1, 0.36, -0.22, legVis);
+      world[LM.leftAnkle] = rot(0.1, 0.72, 0, legVis);
+      world[LM.rightAnkle] = rot(-0.1, 0.72, 0, legVis);
+      return { timestamp: 1000, landmarks: world, world };
+    };
+
+    // Pure side profile (~82 deg): frontalScore < 0.78 -> valgusRatio and hipAsymmetry must be NaN
+    const side = makeFrame((82 * Math.PI) / 180);
+    expect(pelvisBasis(side).frontalScore).toBeLessThan(0.3);
+    expect(Number.isNaN(valgusRatio(side, 'left'))).toBe(true);
+    expect(Number.isNaN(hipAsymmetry(side))).toBe(true);
+
+    // Occluded legs (visibility 0.15 < 0.42): squat analyzer must return null signal cleanly
+    const occluded = makeFrame(0, 0.15);
+    const out = createAnalyzer('squat').update(occluded, 1000, false);
+    expect(out.signal).toBeNull();
+  });
+
+  it('corrects trunk collapse cleanly in oblique camera orientations and requires upright posture to calibrate', () => {
+    const cal = new CalibrationTracker();
+    const bentFrame = makeSyntheticClip('squat', 200).frames[0];
+    const notStanding = cal.update(bentFrame, { knee: 105 }, 200, { peopleCount: 1, brightness: 0.6 });
+    expect(notStanding.status).toBe('checking');
+
+    // Oblique 45 deg lean correction: correctedLean must be lower than initial lean
+    const yaw = Math.PI / 4;
+    const rot = (x: number, y: number, z: number): Landmark => ({
+      x: x * Math.cos(yaw) + z * Math.sin(yaw),
+      y,
+      z: -x * Math.sin(yaw) + z * Math.cos(yaw),
+      visibility: 0.99,
+    });
+    const baseCapture = makeSyntheticClip('squat', 4200, false);
+    const obliqueWorld = Array.from({ length: 33 }, () => rot(0, 0, 0));
+    obliqueWorld[LM.leftHip] = rot(0.1, 0, 0);
+    obliqueWorld[LM.rightHip] = rot(-0.1, 0, 0);
+    obliqueWorld[LM.leftShoulder] = rot(0.18, -0.35, -0.35);
+    obliqueWorld[LM.rightShoulder] = rot(-0.18, -0.35, -0.35);
+    obliqueWorld[LM.leftKnee] = rot(0.1, 0.35, -0.15);
+    obliqueWorld[LM.rightKnee] = rot(-0.1, 0.35, -0.15);
+    obliqueWorld[LM.leftAnkle] = rot(0.1, 0.72, 0);
+    obliqueWorld[LM.rightAnkle] = rot(-0.1, 0.72, 0);
+
+    const faultyCap = runClipHeadlessly(baseCapture).reps[0];
+    const plan = planFromCapture(faultyCap);
+    plan.faults = ['TORSO_COLLAPSE'];
+    const fixed = correctFrame(obliqueWorld, { torso: 45, knee: 100 }, plan);
+    expect(fixed.correctedLean).toBeLessThan(30);
+  });
+
+  it('tracks ROM gain per exercise instead of mixing squats with arm raises', () => {
+    const now = new Date('2026-12-25T10:00:00.000Z');
+    const makeSess = (id: string, ex: 'squat' | 'armRaise', rom: number, dayOffset: number): SessionRecord => {
+      const d = new Date(now);
+      d.setDate(d.getDate() - dayOffset);
+      return {
+        id,
+        userId: 'u1',
+        exerciseId: ex,
+        dateISO: d.toISOString(),
+        totalReps: 5,
+        goodReps: 5,
+        faultCount: 0,
+        avgRomDegrees: rom,
+        formAccuracyPct: 100,
+        dominantFault: null,
+        durationSec: 40,
+        faultsByCode: {},
+        source: 'live',
+      };
+    };
+
+    const week = summariseWeek(
+      [
+        makeSess('s1', 'squat', 72, 3),
+        makeSess('s2', 'squat', 84, 2),
+        makeSess('s3', 'armRaise', 162, 1),
+      ],
+      now,
+    );
+    expect(week.primaryExercise).toBe('squat');
+    expect(week.romGain).toBe(12);
+    expect(week.byExercise).toHaveLength(2);
   });
 });

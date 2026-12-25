@@ -1,6 +1,6 @@
 import { openCamera, stopCamera } from '../core/camera';
 import { FpsTracker } from '../core/fps';
-import { mid } from '../core/geometry';
+import { dist, get, mid } from '../core/geometry';
 import { PoseEngine, type ModelQuality } from '../core/poseEngine';
 import { MotionRecorder } from '../core/recorder';
 import { PoseSmoother } from '../core/smoothing';
@@ -264,7 +264,7 @@ export class MareySession {
   async setModelQuality(quality: ModelQuality): Promise<void> {
     if (this.quality === quality) return;
     this.quality = quality;
-    if (!this.running || this.source !== 'camera') return;
+    if (!this.running || (this.source !== 'camera' && this.source !== 'video')) return;
     this.emitSnapshot({ status: 'starting' }, true);
     try {
       await this.poseEngine.init(quality);
@@ -640,6 +640,7 @@ export class MareySession {
       if (cal.status === 'locked') {
         this.calibrating = false;
         this.analyzer.reset();
+        this.analyzer.setCalibration?.(cal.baseline);
         this.recorder.clear();
         this.emitSnapshot(
           {
@@ -726,21 +727,29 @@ export class MareySession {
     if (!this.ghostCapture || !this.ghostPlan) return undefined;
     const plan = this.ghostPlan;
     const corrected = correctFrame(frame.world, this.lastMetrics, plan).landmarks;
-    const wHipL = frame.world[23];
-    const wHipR = frame.world[24];
-    const iHipL = frame.landmarks[23];
-    const iHipR = frame.landmarks[24];
-    if (!wHipL || !wHipR || !iHipL || !iHipR) return undefined;
-    const wMid = mid(wHipL, wHipR);
-    const iMid = mid(iHipL, iHipR);
-    const wWidth = Math.hypot(wHipL.x - wHipR.x, wHipL.y - wHipR.y) || 0.2;
-    const iWidth = Math.hypot(iHipL.x - iHipR.x, iHipL.y - iHipR.y) || 0.14;
-    const s = iWidth / wWidth;
-    return corrected.map((p) => ({
-      x: iMid.x + (p.x - wMid.x) * s,
-      y: iMid.y + (p.y - wMid.y) * s,
+    const wHipMid = mid(get(frame.world, 23), get(frame.world, 24));
+    const iHipMid = mid(get(frame.landmarks, 23), get(frame.landmarks, 24));
+    const wSpanL = dist(get(frame.world, 11), get(frame.world, 27));
+    const iSpanL = Math.hypot(
+      get(frame.landmarks, 11).x - get(frame.landmarks, 27).x,
+      get(frame.landmarks, 11).y - get(frame.landmarks, 27).y,
+    );
+    const wSpanR = dist(get(frame.world, 12), get(frame.world, 28));
+    const iSpanR = Math.hypot(
+      get(frame.landmarks, 12).x - get(frame.landmarks, 28).x,
+      get(frame.landmarks, 12).y - get(frame.landmarks, 28).y,
+    );
+    const wHeight = (wSpanL + wSpanR) / 2 || 0.85;
+    const iHeight = (iSpanL + iSpanR) / 2 || 0.5;
+    if (get(frame.landmarks, 23).visibility < 0.35 || get(frame.landmarks, 24).visibility < 0.35) {
+      return undefined;
+    }
+    const s = iHeight / wHeight;
+    return corrected.map((p, idx) => ({
+      x: iHipMid.x + (p.x - wHipMid.x) * s,
+      y: iHipMid.y + (p.y - wHipMid.y) * s,
       z: 0,
-      visibility: 1,
+      visibility: frame.landmarks[idx]?.visibility ?? 1,
     }));
   }
 

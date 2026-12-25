@@ -10,6 +10,11 @@ export const add = (a: V3, b: V3): V3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z +
 export const sub = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 export const mul = (a: V3, s: number): V3 => ({ x: a.x * s, y: a.y * s, z: a.z * s });
 export const dot = (a: V3, b: V3): number => a.x * b.x + a.y * b.y + a.z * b.z;
+export const cross = (a: V3, b: V3): V3 => ({
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x,
+});
 export const length = (a: V3): number => Math.hypot(a.x, a.y, a.z);
 export const dist = (a: V3, b: V3): number => length(sub(a, b));
 
@@ -154,31 +159,73 @@ export function kneeVisibility(frame: PoseFrame, side: 'left' | 'right'): boolea
   return visible(frame.world, hip, 0.35) && visible(frame.world, knee, 0.35) && visible(frame.world, ankle, 0.35);
 }
 
+export function pelvisBasis(frame: PoseFrame): {
+  left: V3;
+  up: V3;
+  forward: V3;
+  frontalScore: number;
+} {
+  const w = frame.world;
+  const hL = get(w, 23);
+  const hR = get(w, 24);
+  const sMid = mid(get(w, 11), get(w, 12));
+  const hMid = mid(hL, hR);
+  const rawLeft = sub(hL, hR);
+  const rawUp = sub(sMid, hMid);
+  const left = length(rawLeft) > 1e-4 ? norm(rawLeft) : { x: 1, y: 0, z: 0 };
+  const up = length(rawUp) > 1e-4 ? norm(rawUp) : { x: 0, y: -1, z: 0 };
+  const fwdRaw = cross(left, up);
+  const forward = length(fwdRaw) > 1e-4 ? norm(fwdRaw) : { x: 0, y: 0, z: -1 };
+  const dx = hL.x - hR.x;
+  const dz = hL.z - hR.z;
+  const frontalScore = Math.abs(dx) / (Math.hypot(dx, dz) || 1);
+  return { left, up, forward, frontalScore };
+}
+
 /**
- * Frontal-plane knee valgus as a fraction of hip width.
- * Measures inward knee travel relative to the hip-ankle line.
+ * 3D frontal-plane knee valgus as a fraction of metric hip width.
+ * Measures inward medial knee displacement relative to the hip-ankle line along the pelvis axis.
+ * Returns NaN when occluded or when camera angle is predominantly sagittal (side view).
  */
 export function valgusRatio(frame: PoseFrame, side: 'left' | 'right'): number {
-  const img = frame.landmarks;
-  const hip = get(img, side === 'left' ? 23 : 24);
-  const knee = get(img, side === 'left' ? 25 : 26);
-  const ankle = get(img, side === 'left' ? 27 : 28);
-  const hipL = get(img, 23);
-  const hipR = get(img, 24);
-  const pelvisX = (hipL.x + hipR.x) / 2;
-  const hipWidth = Math.abs(hipL.x - hipR.x) || 0.12;
+  const oppHipIdx = side === 'left' ? 24 : 23;
+  if (!kneeVisibility(frame, side) || !visible(frame.world, oppHipIdx, 0.35)) {
+    return Number.NaN;
+  }
+  const basis = pelvisBasis(frame);
+  if (basis.frontalScore < 0.78) {
+    return Number.NaN;
+  }
 
-  const span = ankle.y - hip.y || 1e-4;
-  const t = clamp((knee.y - hip.y) / span, 0, 1);
-  const refX = lerp(hip.x, ankle.x, t);
-  const towardMidline = Math.sign(pelvisX - refX) || 0;
-  const inward = (knee.x - refX) * towardMidline;
+  const w = frame.world;
+  const hip = get(w, side === 'left' ? 23 : 24);
+  const knee = get(w, side === 'left' ? 25 : 26);
+  const ankle = get(w, side === 'left' ? 27 : 28);
+  const hipWidth = Math.max(0.14, dist(get(w, 23), get(w, 24)));
+
+  const spanVec = sub(ankle, hip);
+  const spanLen2 = dot(spanVec, spanVec) || 1e-4;
+  const t = clamp(dot(sub(knee, hip), spanVec) / spanLen2, 0, 1);
+  const refPoint = add(hip, mul(spanVec, t));
+  const toMidline = side === 'left' ? -1 : 1;
+  const inward = dot(sub(knee, refPoint), basis.left) * toMidline;
   return Math.max(0, inward) / hipWidth;
 }
 
 /** Hip height difference as a fraction of shoulder width, in metric space. */
 export function hipAsymmetry(frame: PoseFrame): number {
   const w = frame.world;
+  if (
+    !visible(w, 11, 0.35) ||
+    !visible(w, 12, 0.35) ||
+    !visible(w, 23, 0.35) ||
+    !visible(w, 24, 0.35)
+  ) {
+    return Number.NaN;
+  }
+  if (pelvisBasis(frame).frontalScore < 0.78) {
+    return Number.NaN;
+  }
   const sL = get(w, 11);
   const sR = get(w, 12);
   const hL = get(w, 23);
@@ -190,17 +237,23 @@ export function hipAsymmetry(frame: PoseFrame): number {
 /**
  * Shoulder-to-ear distance relative to shoulder width.
  * Shrugging reduces the distance, so lower values mean more elevation.
+ * Returns NaN when shoulders or ears lack visibility.
  */
 export function shoulderElevation(frame: PoseFrame): number {
   const w = frame.world;
+  if (!visible(w, 11, 0.35) || !visible(w, 12, 0.35) || (!visible(w, 7, 0.3) && !visible(w, 8, 0.3))) {
+    return Number.NaN;
+  }
   const sL = get(w, 11);
   const sR = get(w, 12);
   const eL = get(w, 7);
   const eR = get(w, 8);
   const width = Math.hypot(sL.x - sR.x, sL.z - sR.z) || 0.38;
-  const left = Math.abs(sL.y - eL.y);
-  const right = Math.abs(sR.y - eR.y);
-  return (left + right) / 2 / width;
+  const dists: number[] = [];
+  if (visible(w, 7, 0.3)) dists.push(Math.abs(sL.y - eL.y));
+  if (visible(w, 8, 0.3)) dists.push(Math.abs(sR.y - eR.y));
+  if (!dists.length) return Number.NaN;
+  return average(dists) / width;
 }
 
 export function headCenterLandmark(frame: PoseFrame): Landmark {

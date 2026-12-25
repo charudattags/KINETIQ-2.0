@@ -112,13 +112,15 @@ export function ProgressScreen({
           </span>
         </div>
         <div>
-          <span className="eyebrow">Range gained</span>
+          <span className="eyebrow">
+            Range gained {weekly.primaryExercise ? `· ${EXERCISE_BY_ID[weekly.primaryExercise].short}` : ''}
+          </span>
           <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
             {weekly.romGain >= 0 ? '+' : ''}
             {weekly.romGain}°
           </div>
           <span className="ash numeral" style={{ fontSize: 'var(--text-sm)' }}>
-            Avg ROM {weekly.rom}°
+            Avg ROM {weekly.rom}°{weekly.byExercise.length > 1 ? ` · ${weekly.byExercise.length} movements` : ''}
           </span>
         </div>
         <div>

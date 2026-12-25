@@ -13,18 +13,22 @@ export type SkeletonStyle = 'clinical' | 'precision' | 'minimal';
 
 export interface Palette {
   primary: string;
+  clean?: string;
   secondary: string;
   warn: string;
   fault: string;
+  casing?: string;
   text: string;
 }
 
 export const DEFAULT_PALETTE: Palette = {
-  primary: '#E8E3D6',
-  secondary: '#8C897F',
-  warn: '#E8E3D6',
+  primary: '#F4EFE4',
+  clean: '#32D583',
+  secondary: '#A6A296',
+  warn: '#F5B82E',
   fault: '#FF4D1F',
-  text: '#E8E3D6',
+  casing: '#0C0D0A',
+  text: '#F4EFE4',
 };
 
 type BoneKind = 'torso' | 'arm' | 'leg' | 'neck';
@@ -101,6 +105,9 @@ export interface RenderOptions {
   faults: FaultCode[];
   videoWidth: number;
   videoHeight: number;
+  fit?: 'cover' | 'contain';
+  onVideo?: boolean;
+  calibrating?: boolean;
   showAngles: boolean;
   ghost?: Landmark[];
   chrono?: ChronoExposure[];
@@ -119,12 +126,13 @@ function makeMapper(
   videoWidth: number,
   videoHeight: number,
   mirror: boolean,
+  fit: 'cover' | 'contain' = 'cover',
 ): Mapper {
   const vw = videoWidth || 1280;
   const vh = videoHeight || 720;
-  const cover = Math.max(width / vw, height / vh);
-  const dw = vw * cover;
-  const dh = vh * cover;
+  const scaleFactor = fit === 'contain' ? Math.min(width / vw, height / vh) : Math.max(width / vw, height / vh);
+  const dw = vw * scaleFactor;
+  const dh = vh * scaleFactor;
   const ox = (width - dw) / 2;
   const oy = (height - dh) / 2;
   return {
@@ -231,12 +239,20 @@ export class SkeletonRenderer {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     const r = Math.max(18, 22 * map.scale);
-    const color = isFaulty ? palette.fault : palette.primary;
+    const activeColor = palette.clean ?? palette.primary;
+    const color = isFaulty ? palette.fault : activeColor;
+    const casing = palette.casing ?? '#0C0D0A';
 
     const ctx = this.ctx;
     ctx.save();
-    ctx.strokeStyle = rgba(color, 0.72);
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = rgba(casing, 0.85);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, a1, a1 + diff, diff < 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = rgba(color, 0.94);
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(bx, by, r, a1, a1 + diff, diff < 0);
     ctx.stroke();
@@ -245,23 +261,23 @@ export class SkeletonRenderer {
     for (const frac of [0, 0.5, 1]) {
       const ang = a1 + diff * frac;
       ctx.beginPath();
-      ctx.moveTo(bx + Math.cos(ang) * (r - 3), by + Math.sin(ang) * (r - 3));
-      ctx.lineTo(bx + Math.cos(ang) * (r + 3), by + Math.sin(ang) * (r + 3));
+      ctx.moveTo(bx + Math.cos(ang) * (r - 3.5), by + Math.sin(ang) * (r - 3.5));
+      ctx.lineTo(bx + Math.cos(ang) * (r + 3.5), by + Math.sin(ang) * (r + 3.5));
       ctx.stroke();
     }
 
     const label = `${Math.round(value)}°`;
     const lx = bx + Math.cos(a1 + diff * 0.5) * (r + 18);
     const ly = by + Math.sin(a1 + diff * 0.5) * (r + 14);
-    ctx.font = '500 11px "JetBrains Mono", monospace';
+    ctx.font = '600 12px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const w = ctx.measureText(label).width + 10;
-    ctx.fillStyle = 'rgba(12, 13, 10, 0.86)';
-    ctx.fillRect(lx - w / 2, ly - 8, w, 16);
-    ctx.strokeStyle = rgba(color, 0.45);
-    ctx.lineWidth = 1;
-    ctx.strokeRect(lx - w / 2, ly - 8, w, 16);
+    const w = ctx.measureText(label).width + 12;
+    ctx.fillStyle = 'rgba(12, 13, 10, 0.92)';
+    ctx.fillRect(lx - w / 2, ly - 9, w, 18);
+    ctx.strokeStyle = rgba(color, 0.72);
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(lx - w / 2, ly - 9, w, 18);
     ctx.fillStyle = isFaulty ? palette.fault : palette.text;
     ctx.fillText(label, lx, ly + 0.5);
     ctx.restore();
@@ -274,10 +290,20 @@ export class SkeletonRenderer {
     ctx.clearRect(0, 0, width, height);
     if (!frame) return;
 
-    const map = makeMapper(width, height, opts.videoWidth, opts.videoHeight, opts.mirror);
+    const map = makeMapper(
+      width,
+      height,
+      opts.videoWidth,
+      opts.videoHeight,
+      opts.mirror,
+      opts.fit ?? 'cover',
+    );
     const lms = frame.landmarks;
     const palette = opts.palette;
+    const casing = palette.casing ?? '#0C0D0A';
+    const cleanColor = opts.calibrating ? palette.warn : (palette.clean ?? palette.primary);
     const baseAlpha = STYLE_ALPHA[opts.style];
+    const focusSet = new Set<number>(opts.focus.map((j) => JOINT_INDEX[j]));
     const faulty = new Set<number>();
     for (const joint of opts.focus) {
       if (opts.faults.length) faulty.add(JOINT_INDEX[joint]);
@@ -290,13 +316,13 @@ export class SkeletonRenderer {
     if (opts.ghost) {
       const ghost = opts.ghost;
       ctx.save();
-      ctx.strokeStyle = rgba(palette.secondary, 0.48);
-      ctx.lineWidth = 1.25;
-      ctx.setLineDash([4, 5]);
+      ctx.strokeStyle = rgba(palette.secondary, 0.65);
+      ctx.lineWidth = opts.onVideo ? 2 : 1.5;
+      ctx.setLineDash([5, 5]);
       for (const [a, b] of BONES) {
         const pa = get(ghost, a);
         const pb = get(ghost, b);
-        if (pa.visibility < 0.5 || pb.visibility < 0.5) continue;
+        if (pa.visibility < 0.45 || pb.visibility < 0.45) continue;
         ctx.beginPath();
         ctx.moveTo(map.x(pa.x), map.y(pa.y));
         ctx.lineTo(map.x(pb.x), map.y(pb.y));
@@ -306,19 +332,30 @@ export class SkeletonRenderer {
       ctx.restore();
     }
 
-    // 1.5px hairline bones (zero glow)
+    // High-contrast camera tracker: dark ink under-stroke + colored focus limbs
     ctx.save();
-    ctx.lineCap = 'butt';
+    ctx.lineCap = 'round';
     for (const [a, b] of BONES) {
       const pa = get(lms, a);
       const pb = get(lms, b);
       const alpha = Math.min(this.alpha(pa.visibility), this.alpha(pb.visibility));
       if (alpha <= 0.02) continue;
       const bad = faulty.has(a) || faulty.has(b);
-      const color = bad ? palette.fault : palette.primary;
-      ctx.strokeStyle = rgba(color, (bad ? 0.96 : baseAlpha) * alpha);
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash(bad ? [5, 4] : []);
+      const tracked = focusSet.has(a) || focusSet.has(b);
+      const color = bad ? palette.fault : tracked ? cleanColor : palette.primary;
+      const strokeW = bad ? (opts.onVideo ? 3.2 : 2.2) : tracked ? (opts.onVideo ? 3 : 2) : (opts.onVideo ? 2.2 : 1.6);
+
+      // Ink contrast casing so tracker stays clearly visible over any camera wall/clothing
+      ctx.setLineDash(bad ? [6, 4] : []);
+      ctx.strokeStyle = rgba(casing, (opts.onVideo ? 0.9 : 0.72) * alpha);
+      ctx.lineWidth = strokeW + (opts.onVideo ? 3 : 2);
+      ctx.beginPath();
+      ctx.moveTo(map.x(pa.x), map.y(pa.y));
+      ctx.lineTo(map.x(pb.x), map.y(pb.y));
+      ctx.stroke();
+
+      ctx.strokeStyle = rgba(color, (bad || tracked ? 0.98 : baseAlpha) * alpha);
+      ctx.lineWidth = strokeW;
       ctx.beginPath();
       ctx.moveTo(map.x(pa.x), map.y(pa.y));
       ctx.lineTo(map.x(pb.x), map.y(pb.y));
@@ -327,19 +364,31 @@ export class SkeletonRenderer {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Joint crosshairs (+) for normal joints, diagonal cross (×) for faulty joints
+    // High-contrast joint reticles: dark ink disc + colored ring + (+)/(×) mark
     ctx.save();
     for (const index of NODES) {
       const lm = get(lms, index);
       const alpha = this.alpha(lm.visibility);
       if (alpha <= 0.02) continue;
       const bad = faulty.has(index);
-      const color = bad ? palette.fault : palette.primary;
+      const tracked = focusSet.has(index);
+      const color = bad ? palette.fault : tracked ? cleanColor : palette.primary;
       const px = map.x(lm.x);
       const py = map.y(lm.y);
-      const arm = index === 0 ? 6 : 4.5;
-      ctx.strokeStyle = rgba(color, 0.95 * alpha);
-      ctx.lineWidth = 1.5;
+      const radius = tracked || bad ? (opts.onVideo ? 6 : 5) : (opts.onVideo ? 4.5 : 3.5);
+      const arm = index === 0 ? 6.5 : tracked || bad ? 5.5 : 4.2;
+
+      ctx.fillStyle = rgba(casing, 0.88 * alpha);
+      ctx.beginPath();
+      ctx.arc(px, py, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = rgba(color, 0.98 * alpha);
+      ctx.lineWidth = opts.onVideo ? 2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
       ctx.beginPath();
       if (bad) {
         ctx.moveTo(px - arm, py - arm);

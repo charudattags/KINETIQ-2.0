@@ -49,3 +49,25 @@ export function navTabForScreen(screen: ScreenId): NavTabId {
       return 'settings';
   }
 }
+
+export function screenToHash(screen: ScreenId): string {
+  return `#${screen}`;
+}
+
+export function hashToScreen(hash: string): ScreenId | null {
+  const clean = hash.replace(/^#\/?/, '').trim();
+  const valid: ScreenId[] = [
+    'splash',
+    'home',
+    'select',
+    'calibration',
+    'workout',
+    'summary',
+    'replay',
+    'physio',
+    'progress',
+    'testlab',
+    'settings',
+  ];
+  return (valid as string[]).includes(clean) ? (clean as ScreenId) : null;
+}

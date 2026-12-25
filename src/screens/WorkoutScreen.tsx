@@ -116,7 +116,7 @@ function topFault(map: Partial<Record<FaultCode, number>>): FaultCode | null {
   return best;
 }
 
-function emptyAcc(exercise: ExerciseId, userId: string) {
+function emptyAcc(exercise: ExerciseId, userId: string, rehab = false) {
   return {
     reps: 0,
     good: 0,
@@ -127,6 +127,7 @@ function emptyAcc(exercise: ExerciseId, userId: string) {
     byCode: {} as Partial<Record<FaultCode, number>>,
     exercise,
     userId,
+    rehab,
     startedAt: Date.now(),
     source: 'live' as 'live' | 'clip',
     repSummaries: [] as StoredRepSummary[],
@@ -174,7 +175,7 @@ export function WorkoutScreen({
   }, [forceGhost, activeCapture]);
 
   const meta = EXERCISE_BY_ID[exercise];
-  const acc = useRef(emptyAcc(exercise, profile.id));
+  const acc = useRef(emptyAcc(exercise, profile.id, rehab));
   const saveRef = useRef(onSaveSession);
   saveRef.current = onSaveSession;
   const summaryRef = useRef(onSummary);
@@ -199,9 +200,10 @@ export function WorkoutScreen({
       durationSec: Math.max(1, Math.round((Date.now() - a.startedAt) / 1000)),
       faultsByCode: { ...a.byCode },
       source: a.source,
+      rehab: a.rehab,
       reps: a.repSummaries,
     };
-    acc.current = emptyAcc(a.exercise, a.userId);
+    acc.current = emptyAcc(a.exercise, a.userId, a.rehab);
     void saveRef.current(record);
     return record;
   }, []);
@@ -212,6 +214,7 @@ export function WorkoutScreen({
       a.startedAt = Date.now();
       a.exercise = capture.exerciseId;
       a.userId = profile.id;
+      a.rehab = capture.result.rehab;
       a.source = capture.source === 'recorded' ? 'clip' : 'live';
     }
     const seqIndex = a.reps + 1;
@@ -236,6 +239,12 @@ export function WorkoutScreen({
       durationMs: seqCapture.result.durationMs,
       score: seqCapture.result.score,
       faults: seqCapture.result.faults.map((f) => f.code),
+      faultDetails: seqCapture.result.faults.map((f) => ({
+        code: f.code,
+        measured: f.measured,
+        target: f.target,
+        unit: f.unit,
+      })),
       strip: seqCapture.strip,
       replayFrames: extractRepStrip(seqCapture.frames, 20),
     });

@@ -1,5 +1,16 @@
 import type { ExerciseMeta, Metrics, PoseFrame } from '../sdk/types';
-import { average, get, JOINT_TRIPLETS, torsoLean, valgusRatio, visible, worldAngle } from '../core/geometry';
+import {
+  average,
+  dot,
+  get,
+  JOINT_TRIPLETS,
+  pelvisBasis,
+  sub,
+  torsoLean,
+  valgusRatio,
+  visible,
+  worldAngle,
+} from '../core/geometry';
 import { fault, RULES } from '../feedback/rules';
 import { BaseAnalyzer, type AnalyzerConfig } from './exerciseBase';
 
@@ -18,33 +29,38 @@ const meta: ExerciseMeta = {
 function measure(frame: PoseFrame): Metrics {
   const leftKnee = worldAngle(frame.world, JOINT_TRIPLETS.leftKnee);
   const rightKnee = worldAngle(frame.world, JOINT_TRIPLETS.rightKnee);
-  const frontIsLeft = leftKnee < rightKnee;
-  const frontKnee = Math.min(leftKnee, rightKnee);
+  const leftVis = Math.min(get(frame.world, 23).visibility, get(frame.world, 25).visibility, get(frame.world, 27).visibility);
+  const rightVis = Math.min(get(frame.world, 24).visibility, get(frame.world, 26).visibility, get(frame.world, 28).visibility);
+  const frontIsLeft =
+    leftVis >= 0.42 && rightVis >= 0.42 ? leftKnee <= rightKnee : leftVis >= rightVis;
+  const frontKnee = frontIsLeft ? leftKnee : rightKnee;
   const frontSide = frontIsLeft ? 'left' : 'right';
   const knee = get(frame.world, frontIsLeft ? 25 : 26);
   const toe = get(frame.world, frontIsLeft ? 31 : 32);
   const ankle = get(frame.world, frontIsLeft ? 27 : 28);
+  const footVisible = toe.visibility >= 0.3 && ankle.visibility >= 0.35;
   const footLength = Math.hypot(toe.x - ankle.x, toe.y - ankle.y, toe.z - ankle.z) || 0.2;
-  const overToes = (toe.z - knee.z) / footLength;
+  const basis = pelvisBasis(frame);
+  const overToes = footVisible ? dot(sub(knee, toe), basis.forward) / footLength : Number.NaN;
+  const vL = valgusRatio(frame, 'left');
+  const vR = valgusRatio(frame, 'right');
+  const validV = [vL, vR].filter((v) => Number.isFinite(v));
+  const valgus = validV.length ? Math.max(...validV) : Number.NaN;
+
   return {
     leftKnee,
     rightKnee,
     frontKnee,
-    backKnee: Math.max(leftKnee, rightKnee),
+    backKnee: frontIsLeft ? rightKnee : leftKnee,
     torso: torsoLean(frame),
-    valgus: Math.max(valgusRatio(frame, 'left'), valgusRatio(frame, 'right')),
+    valgus,
     overToes,
     hip: average([
       worldAngle(frame.world, JOINT_TRIPLETS.leftHip),
       worldAngle(frame.world, JOINT_TRIPLETS.rightHip),
     ]),
     frontLeft: frontIsLeft ? 1 : 0,
-    conf: Math.min(
-      visible(frame.world, 25, 0) ? get(frame.world, 25).visibility : 0,
-      visible(frame.world, 26, 0) ? get(frame.world, 26).visibility : 0,
-      visible(frame.world, 27, 0) ? get(frame.world, 27).visibility : 0,
-      visible(frame.world, 28, 0) ? get(frame.world, 28).visibility : 0,
-    ),
+    conf: Math.max(leftVis, rightVis),
     frontSide: frontSide === 'left' ? 0 : 1,
   };
 }
@@ -79,7 +95,7 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    if (m.valgus > RULES.lunge.valgusMax && m.frontKnee < 150) {
+    if (Number.isFinite(m.valgus) && m.valgus > RULES.lunge.valgusMax && m.frontKnee < 150) {
       faults.push(
         fault(
           'KNEE_VALGUS',
@@ -93,7 +109,7 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    if (m.overToes > RULES.lunge.overToesMax && m.frontKnee < 130) {
+    if (Number.isFinite(m.overToes) && m.overToes > RULES.lunge.overToesMax && m.frontKnee < 130) {
       faults.push(
         fault(
           'KNEE_OVER_TOES',
@@ -140,8 +156,8 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    const valgus = peaks.valgus?.max ?? 0;
-    if (valgus > RULES.lunge.valgusMax) {
+    const valgus = peaks.valgus?.max;
+    if (typeof valgus === 'number' && Number.isFinite(valgus) && valgus > RULES.lunge.valgusMax) {
       faults.push(
         fault(
           'KNEE_VALGUS',
@@ -155,8 +171,8 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    const overToes = peaks.overToes?.max ?? 0;
-    if (overToes > RULES.lunge.overToesMax) {
+    const overToes = peaks.overToes?.max;
+    if (typeof overToes === 'number' && Number.isFinite(overToes) && overToes > RULES.lunge.overToesMax) {
       faults.push(
         fault(
           'KNEE_OVER_TOES',

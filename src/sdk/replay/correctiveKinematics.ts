@@ -6,6 +6,7 @@ import {
   dot,
   length,
   lerp,
+  mid,
   mul,
   norm,
   sub,
@@ -205,32 +206,32 @@ export function correctFrame(
 
   // ---- Trunk -------------------------------------------------------------
   if (has(faults, 'TORSO_COLLAPSE')) {
-    const hipMid: V3 = {
-      x: (out[LM.leftHip].x + out[LM.rightHip].x) / 2,
-      y: (out[LM.leftHip].y + out[LM.rightHip].y) / 2,
-      z: (out[LM.leftHip].z + out[LM.rightHip].z) / 2,
-    };
-    const shoulderMid: V3 = {
-      x: (out[LM.leftShoulder].x + out[LM.rightShoulder].x) / 2,
-      y: (out[LM.leftShoulder].y + out[LM.rightShoulder].y) / 2,
-      z: (out[LM.leftShoulder].z + out[LM.rightShoulder].z) / 2,
-    };
+    const hipMid = mid(out[LM.leftHip], out[LM.rightHip]);
+    const shoulderMid = mid(out[LM.leftShoulder], out[LM.rightShoulder]);
+    const rawHipAxis = sub(out[LM.leftHip], out[LM.rightHip]);
+    const rotAxis = length(rawHipAxis) > 1e-4 ? norm(rawHipAxis) : { x: 1, y: 0, z: 0 };
     const d = sub(shoulderMid, hipMid);
-    const currentLean = (Math.atan2(Math.hypot(d.x, d.z), -d.y) * 180) / Math.PI;
+    const currentLean = (Math.atan2(Math.hypot(d.x, d.z), -d.y + 1e-6) * 180) / Math.PI;
     if (currentLean > plan.targets.torsoLean + 1) {
       const delta = deg2rad(currentLean - plan.targets.torsoLean);
+      const posShoulder = add(hipMid, rotateAboutAxis(d, rotAxis, delta));
+      const negShoulder = add(hipMid, rotateAboutAxis(d, rotAxis, -delta));
+      const posLean = Math.atan2(Math.hypot(posShoulder.x - hipMid.x, posShoulder.z - hipMid.z), -(posShoulder.y - hipMid.y) + 1e-6);
+      const negLean = Math.atan2(Math.hypot(negShoulder.x - hipMid.x, negShoulder.z - hipMid.z), -(negShoulder.y - hipMid.y) + 1e-6);
+      const signedDelta = posLean <= negLean ? delta : -delta;
       for (const i of UPPER_BODY) {
         const p = out[i];
         if (!p) continue;
         const rel = sub(p, hipMid);
-        const rotated = rotateAboutAxis(rel, { x: 1, y: 0, z: 0 }, -delta);
-        out[i] = { ...p, ...add(hipMid, rotated) };
+        out[i] = { ...p, ...add(hipMid, rotateAboutAxis(rel, rotAxis, signedDelta)) };
       }
     }
   }
 
   // ---- Valgus ------------------------------------------------------------
   if (has(faults, 'KNEE_VALGUS') || has(faults, 'KNEE_OVER_TOES')) {
+    const rawLeft = sub(out[LM.leftHip], out[LM.rightHip]);
+    const leftAxis = length(rawLeft) > 1e-4 ? norm(rawLeft) : { x: 1, y: 0, z: 0 };
     for (const side of ['left', 'right'] as const) {
       const hipI = side === 'left' ? LM.leftHip : LM.rightHip;
       const kneeI = side === 'left' ? LM.leftKnee : LM.rightKnee;
@@ -239,16 +240,18 @@ export function correctFrame(
       const knee = out[kneeI];
       const ankle = out[ankleI];
       if (!hip || !knee || !ankle) continue;
+      const spanVec = sub(ankle, hip);
+      const spanLen2 = dot(spanVec, spanVec) || 1e-4;
+      const t = clamp(dot(sub(knee, hip), spanVec) / spanLen2, 0, 1);
+      const refPoint = add(hip, mul(spanVec, t));
+      const medialOffset = dot(sub(knee, refPoint), leftAxis);
+      const shift = mul(leftAxis, -0.9 * medialOffset);
+      const candidate = add(knee, shift);
+      // Re-project to maintain femur/tibia length integrity in 3D
+      const l1 = dist(hip, knee);
       const l2 = dist(knee, ankle);
-      const t = clamp((knee.y - hip.y) / (ankle.y - hip.y || 1e-4), 0, 1);
-      const targetX = lerp(hip.x, ankle.x, t);
-      const newKnee = { ...knee, x: lerp(knee.x, targetX, 0.9) };
-      const dx = newKnee.x - ankle.x;
-      const dy = newKnee.y - ankle.y;
-      const remaining = l2 * l2 - dx * dx - dy * dy;
-      const sign = knee.z - ankle.z < 0 ? -1 : 1;
-      newKnee.z = ankle.z + sign * Math.sqrt(Math.max(0, remaining));
-      out[kneeI] = newKnee;
+      const resolved = solveKnee(hip, ankle, candidate, l1, l2);
+      out[kneeI] = { ...knee, ...resolved };
     }
   }
 

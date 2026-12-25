@@ -37,7 +37,8 @@ export interface LlmSettings {
   model: string;
 }
 
-const STORAGE_KEY = 'kinetiq.llm';
+const STORAGE_KEY = 'marey.llm';
+const LEGACY_STORAGE_KEY = 'kinetiq.llm';
 
 export const DEFAULT_LLM: LlmSettings = {
   apiKey: '',
@@ -48,7 +49,7 @@ export const DEFAULT_LLM: LlmSettings = {
 function loadSettings(): LlmSettings {
   if (typeof localStorage === 'undefined') return { ...DEFAULT_LLM };
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_LLM };
     const parsed = JSON.parse(raw) as Partial<LlmSettings>;
     return { ...DEFAULT_LLM, ...parsed };
@@ -288,7 +289,7 @@ ${DISCLAIMER}`,
   };
 }
 
-const SYSTEM_PROMPT = `You are KinetiQ's in-house physiotherapy assistant embedded in a computer-vision exercise studio.
+const SYSTEM_PROMPT = `You are MAREY's in-house physiotherapy assistant embedded in a computer-vision exercise studio.
 Rules:
 - You support, you never diagnose. Never claim to see the athlete.
 - If the athlete reports sharp pain, swelling, a pop, numbness, giving way, or post-surgical wound concerns, stop and tell them to contact their clinician immediately.
@@ -347,6 +348,7 @@ export class PhysioAgent {
     question: string,
     ctx: SessionContext,
     onToken?: (chunk: string) => void,
+    history: Array<{ role: 'user' | 'assistant'; content: string }> = [],
   ): Promise<PhysioAnswer> {
     const q = question.toLowerCase();
     if (RED_FLAG_PATTERNS.some((pattern) => q.includes(pattern))) {
@@ -387,6 +389,7 @@ export class PhysioAgent {
           temperature: 0.35,
           messages: [
             { role: 'system', content: SYSTEM_PROMPT },
+            ...history.slice(-6),
             { role: 'user', content: `Session context:\n${context}\n\nQuestion: ${question}` },
           ],
         }),
