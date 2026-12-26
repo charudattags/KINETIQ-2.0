@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  DISCLAIMER,
   EXERCISE_BY_ID,
   EXERCISES,
   extractRepStrip,
@@ -15,10 +16,14 @@ import {
   type UserProfile,
 } from '../sdk';
 import { useLiveSession } from '../app/hooks/useLiveSession';
-import type { Palette, SkeletonStyle } from '../ui/renderers/skeletonRenderer';
+import type { Palette } from '../ui/palette';
+import type { SkeletonStyle } from '../ui/renderers/skeletonRenderer';
 import { runCalibrationLockReveal } from '../ui/motion';
 import { HoldStopButton } from '../ui/components/HoldStopButton';
+import { OdometerDigits } from '../ui/components/OdometerDigits';
+import { RollText } from '../ui/components/RollText';
 import { MarkArrow, MarkCross, MarkTarget, MarkTick } from '../ui/components/Marks';
+import { plural } from '../ui/format';
 
 export interface LiveSummary {
   reps: number;
@@ -69,8 +74,8 @@ interface WorkoutScreenProps {
 }
 
 function metricRows(exercise: ExerciseId, metrics: Metrics): Array<{ key: string; label: string; value: string }> {
-  const deg = (v: number | undefined) => (Number.isFinite(v) ? `${Math.round(v as number)}°` : '—');
-  const pct = (v: number | undefined) => (Number.isFinite(v) ? `${Math.round((v as number) * 100)}%` : '—');
+  const deg = (v: number | undefined) => (Number.isFinite(v) ? `${Math.round(v as number)}°` : '–');
+  const pct = (v: number | undefined) => (Number.isFinite(v) ? `${Math.round((v as number) * 100)}%` : '–');
   switch (exercise) {
     case 'squat':
       return [
@@ -276,11 +281,13 @@ export function WorkoutScreen({
     onCapture: handleCapture,
     onTierChange,
     onVideoEnded: (clip) => {
-      if (clip.frames.length > 0) {
+      if (clip.frames.length >= 15) {
         onSaveClip(clip);
-        setClipNotice(`Video ended — ${clip.frames.length} frames saved to Lab.`);
-        setTimeout(() => setClipNotice(null), 4000);
+        setClipNotice(`Video ended. ${plural(clip.frames.length, 'frame')} saved to Lab.`);
+      } else {
+        setClipNotice('Video clip was too short to save.');
       }
+      setTimeout(() => setClipNotice(null), 4000);
     },
   });
 
@@ -315,6 +322,7 @@ export function WorkoutScreen({
   }, [flushSession]);
 
   const { snapshot } = session;
+  const loading = session.starting || snapshot.status === 'starting';
 
   // Choreographed Moment #2: Calibration lock-in sweep
   useEffect(() => {
@@ -351,11 +359,12 @@ export function WorkoutScreen({
       return;
     }
     onSaveClip(clip);
-    setClipNotice(`Saved ${clip.frames.length} frames to Lab.`);
+    setClipNotice(`Saved ${plural(clip.frames.length, 'frame')} to Lab.`);
     setTimeout(() => setClipNotice(null), 2600);
   };
 
-  const activeSession = snapshot.status === 'ready' || snapshot.status === 'calibrating';
+  const activeSession =
+    snapshot.status === 'ready' || snapshot.status === 'calibrating' || snapshot.status === 'analyzing';
   const displayReps = Math.max(snapshot.reps, acc.current.reps);
   const rows = useMemo(() => metricRows(exercise, snapshot.metrics), [exercise, snapshot.metrics]);
 
@@ -368,19 +377,26 @@ export function WorkoutScreen({
         autoPlay
         muted
       />
-      <canvas ref={session.canvasRef} className="workout-canvas" />
+      <canvas ref={session.canvasRef} className="workout-canvas" aria-hidden="true" />
+
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {snapshot.cue
+          ? snapshot.cue.cue
+          : snapshot.reps > 0
+            ? `Rep ${snapshot.reps} recorded`
+            : ''}
+      </div>
 
       <div className="workout-hud">
         {activeSession ? (
           <>
             <div className="hud-top-bar">
-              <div className="hud-exercise-strip" role="tablist" aria-label="Exercise">
+              <div className="hud-exercise-strip" role="group" aria-label="Exercise">
                 {EXERCISES.map((item, i) => (
                   <button
                     key={item.id}
                     type="button"
-                    role="tab"
-                    aria-selected={item.id === exercise}
+                    aria-pressed={item.id === exercise}
                     className={`btn-outline ${item.id === exercise ? 'is-active' : ''}`}
                     onClick={() => handleExerciseSwitch(item.id)}
                   >
@@ -399,7 +415,7 @@ export function WorkoutScreen({
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gap: 'var(--sp-2)', justifyItems: 'end' }}>
+              <div className="u-grid u-gap-2 u-justify-items-end">
                 <button
                   type="button"
                   className="btn-outline numeral"
@@ -410,7 +426,7 @@ export function WorkoutScreen({
                   {Math.round(snapshot.telemetry.confidence * 100)}%
                 </button>
                 {telemetryOpen && (
-                  <div className="hud-metrics-rail numeral" style={{ fontSize: '0.78rem' }}>
+                  <div className="hud-metrics-rail numeral u-fs-078rem">
                     <div className="hud-metric-line">
                       <span className="ash">Latency</span>
                       <span>{snapshot.telemetry.latencyMs.toFixed(1)} ms</span>
@@ -424,6 +440,10 @@ export function WorkoutScreen({
                       <span>{snapshot.telemetry.delegate}</span>
                     </div>
                     <div className="hud-metric-line">
+                      <span className="ash">Model</span>
+                      <span>{snapshot.telemetry.model}</span>
+                    </div>
+                    <div className="hud-metric-line">
                       <span className="ash">Tier</span>
                       <span>{snapshot.telemetry.tier}</span>
                     </div>
@@ -435,7 +455,7 @@ export function WorkoutScreen({
             <div className="hud-stage-spacer" aria-hidden="true" />
 
             {snapshot.warnings.length > 0 && (
-              <div style={{ display: 'grid', gap: 'var(--sp-2)', maxWidth: 440 }}>
+              <div className="u-grid u-gap-2 u-max-w-440px">
                 {snapshot.warnings.map((w) => (
                   <div key={w.code} className="alert-strip">
                     <span>
@@ -453,13 +473,13 @@ export function WorkoutScreen({
 
             {snapshot.status === 'calibrating' ? (
               <div ref={calPanelRef} className="calibration-panel">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="u-flex u-justify-space-between u-items-center">
                   <span className="eyebrow">
                     <MarkTarget size={15} /> Calibration lock-in
                   </span>
                   <span className="numeral">{Math.round(snapshot.calibration.progress * 100)}%</span>
                 </div>
-                <p className="editorial" style={{ fontSize: 'var(--text-lead)' }}>
+                <p className="editorial u-text-lead">
                   {snapshot.calibration.message}
                 </p>
                 <div className="cal-bar-track">
@@ -468,27 +488,27 @@ export function WorkoutScreen({
                     style={{ transform: `scaleX(${snapshot.calibration.progress})` }}
                   />
                 </div>
-                <div style={{ display: 'grid', gap: 6, fontSize: 'var(--text-sm)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div className="u-grid u-gap-6px u-text-sm">
+                  <div className="u-flex u-justify-space-between">
                     <span className="ash">Head &amp; ankles visible</span>
                     <span className="numeral">
                       {snapshot.calibration.bodyVisible ? <MarkTick size={14} /> : 'Waiting'}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <div className="u-flex u-justify-space-between">
                     <span className="ash">Lighting contrast</span>
                     <span className="numeral">
                       {snapshot.calibration.lightingOk ? <MarkTick size={14} /> : 'Low light'}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <div className="u-flex u-justify-space-between">
                     <span className="ash">Single person</span>
                     <span className="numeral">
                       {snapshot.calibration.singlePerson ? <MarkTick size={14} /> : 'Multiple'}
                     </span>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 'var(--sp-4)' }}>
+                <div className="u-flex u-gap-4">
                   <button type="button" className="btn-secondary" onClick={session.skipCalibration}>
                     Skip calibration
                   </button>
@@ -499,27 +519,60 @@ export function WorkoutScreen({
               </div>
             ) : (
               <>
+                {snapshot.status === 'analyzing' && snapshot.videoAnalysis ? (
+                  <div className="hud-cue-strip is-analysis" role="status" aria-live="polite">
+                    <div className="u-w-full">
+                      <div className="hud-metric-line">
+                        <span>Analyzing video</span>
+                        <span className="numeral">
+                          {snapshot.videoAnalysis.done} / {snapshot.videoAnalysis.total} frames
+                        </span>
+                      </div>
+                      <div className="cal-bar-track u-mt-2">
+                        <div
+                          className="cal-bar-fill"
+                          style={{
+                            transform: `scaleX(${
+                              snapshot.videoAnalysis.total
+                                ? snapshot.videoAnalysis.done / snapshot.videoAnalysis.total
+                                : 0
+                            })`,
+                          }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-secondary u-mt-2"
+                        
+                        onClick={handleStop}
+                      >
+                        Cancel analysis
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                 <div className={`hud-cue-strip ${snapshot.cue ? 'is-fault' : ''}`}>
                   {snapshot.cue ? (
-                    <span style={{ color: 'var(--signal)' }}>
+                    <span className="u-text-signal">
                       <MarkCross size={18} />
                     </span>
                   ) : (
-                    <span style={{ color: 'var(--bone)' }}>
+                    <span className="u-text-bone">
                       <MarkTick size={18} />
                     </span>
                   )}
                   <div>
-                    <div style={{ fontWeight: 500 }}>
+                    <div className="u-fw-500">
                       {snapshot.cue ? snapshot.cue.cue : 'Alignment nominal'}
                     </div>
-                    <div className={`editorial ash hud-cue-detail`} style={{ fontSize: 'var(--text-sm)' }}>
+                    <div className={`editorial ash hud-cue-detail u-text-sm`} >
                       {snapshot.cue
                         ? snapshot.cue.message
                         : 'Maintain controlled tempo; deviations trigger immediately.'}
                     </div>
                   </div>
                 </div>
+                )}
 
                 <div className="hud-mid-grid">
                   <aside className="hud-metrics-rail" aria-label="Live measurements">
@@ -530,8 +583,8 @@ export function WorkoutScreen({
                       </div>
                     ))}
                     {displayReps > 0 && activeCapture && (
-                      <div style={{ marginTop: 'var(--sp-2)', display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
-                        <span className="numeral" style={{ fontSize: 'var(--text-sm)' }}>
+                      <div className="u-mt-2 u-flex u-gap-3 u-wrap">
+                        <span className="numeral u-text-sm">
                           R{String(activeCapture.result.index).padStart(2, '0')} · {activeCapture.result.score.total}/100
                         </span>
                         <button type="button" className="btn-secondary" onClick={() => onInspect(activeCapture)}>
@@ -552,10 +605,10 @@ export function WorkoutScreen({
                     <span className="eyebrow">
                       {meta.short} · target <span className="numeral">{Math.round(snapshot.depthTarget)}°</span>
                     </span>
-                    <div key={displayReps} className="hud-rep-digits">
-                      {String(displayReps).padStart(2, '0')}
+                    <div className="hud-rep-digits">
+                      <OdometerDigits value={displayReps} />
                     </div>
-                    <div className="numeral ash" style={{ fontSize: 'var(--text-sm)' }}>
+                    <div className="numeral ash u-text-sm">
                       {snapshot.phase.toUpperCase()} / TARGET {String(meta.targetReps).padStart(2, '0')}
                     </div>
                   </div>
@@ -565,7 +618,7 @@ export function WorkoutScreen({
 
             <div className="hud-dock">
               <HoldStopButton onStop={handleStop} />
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
+              <div className="u-flex u-wrap u-gap-2">
                 <button
                   type="button"
                   className={`btn-outline ${mirror ? 'is-active' : ''}`}
@@ -611,24 +664,30 @@ export function WorkoutScreen({
             </div>
           </>
         ) : (
-          <div className="plate-page" style={{ pointerEvents: 'auto', margin: 'auto' }}>
+          <div className="plate-page u-pointer-auto u-m-auto">
             <span className="eyebrow">02 · Live measurement stage</span>
-            <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-2)' }}>
+            <h1 className="display u-text-title u-mt-2">
               {meta.name}
             </h1>
-            <p className="editorial measure ash" style={{ marginTop: 'var(--sp-3)', marginBottom: 'var(--sp-5)' }}>
+            <p className="editorial measure ash u-mt-3 u-mb-5">
               Stand 2 to 3m from the lens with head and ankles visible. Calibration locks baseline angles before rep counting opens.
             </p>
 
+            {loading && (
+              <div className="alert-strip u-mb-5 u-max-w-640px" role="status">
+                <span>Loading pose engine. The first run loads the on-device model.</span>
+              </div>
+            )}
+
             {snapshot.status === 'error' && snapshot.error && (
-              <div className="alert-strip" role="alert" style={{ marginBottom: 'var(--sp-5)', maxWidth: 640 }}>
+              <div className="alert-strip u-mb-5 u-max-w-640px" role="alert">
                 <div>
                   <strong>
                     {snapshot.error.title} ({snapshot.error.code})
                   </strong>
-                  <p style={{ marginTop: 4 }}>{snapshot.error.message}</p>
+                  <p className="u-mt-4px">{snapshot.error.message}</p>
                 </div>
-                <div style={{ display: 'flex', gap: 'var(--sp-3)' }}>
+                <div className="u-flex u-gap-3">
                   <button type="button" className="btn-secondary" onClick={() => void session.startCamera(autoCalibrate)}>
                     {snapshot.error.action}
                   </button>
@@ -639,28 +698,29 @@ export function WorkoutScreen({
               </div>
             )}
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)', alignItems: 'center' }}>
+            <div className="u-flex u-wrap u-gap-4 u-items-center">
               <button
                 type="button"
                 className="btn-primary"
-                disabled={session.starting}
+                disabled={loading}
                 onClick={() => void session.startCamera(autoCalibrate)}
               >
-                {session.starting ? 'Loading pose engine…' : 'Start camera'} <MarkArrow size={16} />
+                {loading ? 'Loading pose engine…' : <RollText text="Start camera" />} <MarkArrow size={16} />
               </button>
-              <button type="button" className="btn-secondary" onClick={() => session.startSimulation(false)}>
+              <button type="button" className="btn-secondary" disabled={loading} onClick={() => session.startSimulation(false)}>
                 Simulated pose
               </button>
               <button
                 type="button"
                 className="btn-secondary"
+                disabled={loading}
                 onClick={() =>
                   void session.startVideoFile('/reference/videos/squat-demo.webm', false, 'CC-BY Squat Demo')
                 }
               >
                 CC-BY squat video
               </button>
-              <label className="btn-secondary" style={{ cursor: 'pointer' }}>
+              <label className="btn-secondary u-cursor-pointer">
                 Analyze video (.mp4 / .webm)
                 <input
                   type="file"
@@ -675,6 +735,8 @@ export function WorkoutScreen({
             </div>
           </div>
         )}
+
+        <p className="hud-disclaimer">{DISCLAIMER}</p>
       </div>
     </section>
   );

@@ -8,28 +8,10 @@ import {
   type Metrics,
   type MotionTier,
 } from '../../sdk';
+import type { Palette } from '../palette';
 
+export type { Palette };
 export type SkeletonStyle = 'clinical' | 'precision' | 'minimal';
-
-export interface Palette {
-  primary: string;
-  clean?: string;
-  secondary: string;
-  warn: string;
-  fault: string;
-  casing?: string;
-  text: string;
-}
-
-export const DEFAULT_PALETTE: Palette = {
-  primary: '#F4EFE4',
-  clean: '#32D583',
-  secondary: '#A6A296',
-  warn: '#F5B82E',
-  fault: '#FF4D1F',
-  casing: '#0C0D0A',
-  text: '#F4EFE4',
-};
 
 type BoneKind = 'torso' | 'arm' | 'leg' | 'neck';
 
@@ -239,9 +221,9 @@ export class SkeletonRenderer {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     const r = Math.max(18, 22 * map.scale);
-    const activeColor = palette.clean ?? palette.primary;
+    const activeColor = palette.primary;
     const color = isFaulty ? palette.fault : activeColor;
-    const casing = palette.casing ?? '#0C0D0A';
+    const casing = palette.casing;
 
     const ctx = this.ctx;
     ctx.save();
@@ -273,7 +255,7 @@ export class SkeletonRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const w = ctx.measureText(label).width + 12;
-    ctx.fillStyle = 'rgba(12, 13, 10, 0.92)';
+    ctx.fillStyle = rgba(casing, 0.92);
     ctx.fillRect(lx - w / 2, ly - 9, w, 18);
     ctx.strokeStyle = rgba(color, 0.72);
     ctx.lineWidth = 1.25;
@@ -300,8 +282,8 @@ export class SkeletonRenderer {
     );
     const lms = frame.landmarks;
     const palette = opts.palette;
-    const casing = palette.casing ?? '#0C0D0A';
-    const cleanColor = opts.calibrating ? palette.warn : (palette.clean ?? palette.primary);
+    const casing = palette.casing;
+    const cleanColor = palette.primary;
     const baseAlpha = STYLE_ALPHA[opts.style];
     const focusSet = new Set<number>(opts.focus.map((j) => JOINT_INDEX[j]));
     const faulty = new Set<number>();

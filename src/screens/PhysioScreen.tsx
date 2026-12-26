@@ -10,6 +10,8 @@ import {
 } from '../sdk';
 import { RichText } from '../app/components/RichText';
 import { MarkArrow } from '../ui/components/Marks';
+import { RollText } from '../ui/components/RollText';
+import { plural } from '../ui/format';
 
 export interface ChatMessage {
   id: string;
@@ -64,7 +66,7 @@ export function PhysioScreen({
   const greeting = useMemo(
     () =>
       `**Coaching engine ready**
-Session summary: ${context.exerciseName.toLowerCase()}, ${context.reps} reps, ${Math.round(context.avgRom)}° average range${context.rehab ? ', post-op rehab mode' : ''}. ${weeklySessions} sessions and ${Math.round(weeklyAccuracy)}% form accuracy this week.
+Session summary: ${context.exerciseName.toLowerCase()}, ${plural(context.reps, 'rep')}, ${Math.round(context.avgRom)}° average range${context.rehab ? ', post-op rehab mode' : ''}. ${plural(weeklySessions, 'session')} and ${Math.round(weeklyAccuracy)}% form accuracy this week.
 
 Ask about any measured fault, rehab constraint, or progression.
 
@@ -137,21 +139,20 @@ ${DISCLAIMER}`,
     if (!pendingQuestion) return;
     void submit(pendingQuestion);
     onPendingHandled();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingQuestion]);
 
   return (
     <section className="plate-page">
       <div className="asymmetric-grid">
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
+          <div className="u-flex u-justify-space-between u-items-baseline u-wrap u-gap-3">
             <div>
               <span className="eyebrow">{agent.llmEnabled ? 'Hybrid clinical engine' : 'Offline clinical engine'}</span>
-              <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-1)' }}>
+              <h1 className="display u-text-title u-mt-1">
                 Form Coach
               </h1>
             </div>
-            <div style={{ display: 'flex', gap: 'var(--sp-3)' }}>
+            <div className="u-flex u-gap-3">
               <button
                 type="button"
                 className={`btn-outline ${spoken ? 'is-active' : ''}`}
@@ -167,35 +168,22 @@ ${DISCLAIMER}`,
 
           <div
             ref={logRef}
-            style={{
-              marginTop: 'var(--sp-4)',
-              borderTop: '1px solid var(--rule)',
-              borderBottom: '1px solid var(--rule)',
-              padding: 'var(--sp-4) 0',
-              maxHeight: '52vh',
-              overflowY: 'auto',
-              display: 'grid',
-              gap: 'var(--sp-4)',
-            }}
-          >
+            
+           className="u-mt-4 u-border-top u-border-bottom u-py-4 u-max-h-52vh u-overflow-y-auto u-grid u-gap-4">
             {messages.map((m) => (
               <div
                 key={m.id}
-                style={{
-                  paddingLeft: m.role === 'user' ? 'var(--sp-6)' : 0,
-                  borderLeft: m.redFlag ? '2px solid var(--signal)' : undefined,
-                  paddingInlineStart: m.redFlag ? 'var(--sp-3)' : undefined,
-                }}
+                className={`coach-msg${m.role === 'user' ? ' is-user' : ''}${m.redFlag ? ' is-red-flag' : ''}`}
               >
                 <span className="eyebrow">{m.role === 'user' ? profile.name : 'MAREY Coach'}</span>
-                <div className="measure" style={{ marginTop: 4 }}>
+                <div className="measure u-mt-4px">
                   <RichText text={m.text || '…'} />
                 </div>
               </div>
             ))}
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+          <div className="u-flex u-wrap u-gap-2 u-mt-3">
             {chips.map((chip) => (
               <button key={chip} type="button" className="btn-outline" onClick={() => void submit(chip)}>
                 {chip}
@@ -204,12 +192,12 @@ ${DISCLAIMER}`,
           </div>
 
           <form
-            style={{ display: 'flex', gap: 'var(--sp-3)', marginTop: 'var(--sp-4)' }}
+            
             onSubmit={(e) => {
               e.preventDefault();
               void submit(input);
             }}
-          >
+           className="u-flex u-gap-3 u-mt-4">
             <input
               className="field-input"
               value={input}
@@ -218,15 +206,15 @@ ${DISCLAIMER}`,
               aria-label="Ask coach"
             />
             <button type="submit" className="btn-primary" disabled={!input.trim() || thinking}>
-              Send <MarkArrow size={15} />
+              <RollText text="Send" /> <MarkArrow size={15} />
             </button>
           </form>
         </div>
 
-        <aside style={{ display: 'grid', gap: 'var(--sp-5)' }}>
+        <aside className="u-grid u-gap-5">
           <div className="hairline-block">
             <span className="eyebrow">Live telemetry context</span>
-            <div style={{ display: 'grid', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-grid u-gap-2 u-mt-3">
               <div className="hud-metric-line">
                 <span className="ash">Subject</span>
                 <span>{profile.name}</span>
@@ -253,8 +241,8 @@ ${DISCLAIMER}`,
           <div className="hairline-block">
             <span className="eyebrow">Last captured rep</span>
             {lastRep ? (
-              <div style={{ marginTop: 'var(--sp-3)', display: 'grid', gap: 'var(--sp-3)' }}>
-                <p className="ash" style={{ fontSize: 'var(--text-sm)' }}>
+              <div className="u-mt-3 u-grid u-gap-3">
+                <p className="ash u-text-sm">
                   Rep {lastRep.index} · {Math.round(lastRep.romDeg)}° ROM · Score {lastRep.score.total}/100
                 </p>
                 {capture && (
@@ -264,7 +252,7 @@ ${DISCLAIMER}`,
                 )}
               </div>
             ) : (
-              <p className="ash" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>
+              <p className="ash u-mt-2 u-text-sm">
                 Record a set to attach measured angles to coaching replies.
               </p>
             )}

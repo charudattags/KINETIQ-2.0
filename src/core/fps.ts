@@ -32,8 +32,8 @@ export class FpsTracker {
     }
   }
 
-  markDropped(): void {
-    this.dropped += 1;
+  markDropped(count = 1): void {
+    this.dropped += Math.max(1, Math.floor(count));
   }
 
   get fps(): number {

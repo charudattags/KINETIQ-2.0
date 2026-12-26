@@ -16,7 +16,7 @@ export function buildBackupPayload(
   sessions: SessionRecord[],
 ): MareyBackup {
   return {
-    app: 'MAREY — On-Device Exercise Assessment',
+    app: 'MAREY: On-Device Exercise Assessment',
     version: 1,
     exportedAt: new Date().toISOString(),
     profiles,

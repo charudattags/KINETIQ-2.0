@@ -8,3 +8,5 @@ chk-*.png
 demo-*.png
 hud-*.png
 screenshots/
+.commandcode/
+.DS_Store

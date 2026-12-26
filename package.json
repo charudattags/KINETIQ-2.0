@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "verify": "npm run audit && npm run smoke",
     "copy:mediapipe": "node scripts/copy-mediapipe.mjs",
     "slop:grep": "node scripts/slop-grep.mjs",
     "audit": "node scripts/slop-grep.mjs && tsc --noEmit && vitest run"

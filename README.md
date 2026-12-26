@@ -11,7 +11,9 @@
 ```bash
 npm install
 npm run dev      # Starts Vite dev server at http://127.0.0.1:5180/
-npm run audit    # Strict architectural/UI slop check + tsc --noEmit + vitest run
+npm run audit    # Strict token/boundary/DOM slop check + tsc --noEmit + vitest run
+npm run smoke    # Playwright smoke: 3 viewports, simulated set, focus/overflow checks
+npm run verify   # audit + smoke
 npm run build    # Production bundle (index.html + examples/embed.html)
 npm run preview  # Serve production dist/
 ```
@@ -40,11 +42,12 @@ npm run preview  # Serve production dist/
 
 ## Verification & Fixtures
 
-- **Automated tests (`tests/sdk.test.ts`):** Runs unit math, `OneEuroFilter`, state-machine hysteresis, side-view gating, occlusion resilience, 3D corrective kinematics, calibration rules, per-exercise weekly stats, and real MediaPipe fixture regressions (`tests/fixtures/squat-demo.json`, `tests/fixtures/squat-barbell.json`).
+- **Automated tests (`tests/sdk.test.ts`, `tests/backside.test.ts`):** Runs unit math, `OneEuroFilter`, state-machine hysteresis, side-view gating, occlusion resilience, 3D corrective kinematics, calibration rules, per-exercise weekly stats, rule/target consistency, video sampling planner, physio red-flag escalation, and real MediaPipe fixture regressions (`tests/fixtures/squat-demo.json`, `tests/fixtures/squat-barbell.json`).
+- **Video analysis:** uploaded/reference videos are analysed frame-by-frame (seek + detect) with a progress bar and Cancel; sampling re-plans automatically when CPU inference is slow, and only clips with 15+ tracked frames are saved.
 - **Adding Additional User/Exercise Clips:**
   1. Run a webcam set or video file in `02 Measure` (`Save clip`) or `05 Lab`.
   2. Export the 33-landmark `LandmarkClip` JSON via **`Save JSON`** in `05 Lab`.
-  3. Place captured `.json` files in `tests/fixtures/` to extend headless regression coverage for Arm Raise, Knee Extension, or Lunge.
+  3. Place captured `.json` files in `tests/fixtures/` to extend headless regression coverage for Arm Raise, Knee Extension, or Lunge. Name them `armRaise-*.json`, `kneeExtension-*.json`, or `lunge-*.json`; `tests/backside.test.ts` auto-detects them and shows skipped suites until real recordings exist. Only squat ships with real fixtures.
 - **Reference Videos (`/public/reference/videos/`):**
   - `squat-demo.webm`: FitnessScape via Wikimedia Commons (**CC BY 3.0**).
   - `squat-barbell.webm`: Barbell squat demonstration via Wikimedia Commons (**CC BY-SA 4.0**).

@@ -91,9 +91,9 @@ const config: AnalyzerConfig = {
           'EXCESSIVE_ELBOW_BEND',
           'medium',
           'Straighten the elbow',
-          `Elbow bend is ${Math.round(180 - m.elbow)}° mid-raise. Keep the arm long.`,
+          `Elbow bend is ${Math.round(180 - m.elbow)}° mid-raise. Target: ${RULES.armRaise.elbowMinDeg}° or straighter.`,
           m.elbow,
-          168,
+          RULES.armRaise.elbowMinDeg,
           ['leftElbow', 'rightElbow'],
         ),
       );
@@ -104,22 +104,22 @@ const config: AnalyzerConfig = {
           'ASYMMETRIC_RAISE',
           'medium',
           'Raise both arms together',
-          `Left and right abduction differ by ${Math.round(m.asym)}°.`,
+          `Left and right abduction differ by ${Math.round(m.asym)}°. Target: <= ${RULES.armRaise.asymMaxDeg}°.`,
           m.asym,
-          10,
+          RULES.armRaise.asymMaxDeg,
           ['leftShoulder', 'rightShoulder'],
         ),
       );
     }
-    if (rehab && m.abduction > 150) {
+    if (rehab && m.abduction > RULES.armRaise.romTarget(true)) {
       faults.push(
         fault(
           'INCOMPLETE_ROM',
           'low',
           'Stay inside your safe range',
-          'Approaching end range past the 140° post-op cap.',
+          `Approaching end range past the ${RULES.armRaise.romTarget(true)}° post-op cap.`,
           m.abduction,
-          140,
+          RULES.armRaise.romTarget(true),
           ['leftShoulder', 'rightShoulder'],
         ),
       );
@@ -170,9 +170,9 @@ const config: AnalyzerConfig = {
           'EXCESSIVE_ELBOW_BEND',
           'medium',
           'Straighten the elbow',
-          `Elbow flexed to ${Math.round(elbow)}° during the raise.`,
+          `Elbow flexed to ${Math.round(elbow)}° during the raise. Target: ${RULES.armRaise.elbowMinDeg}° or straighter.`,
           elbow,
-          168,
+          RULES.armRaise.elbowMinDeg,
           ['leftElbow', 'rightElbow'],
         ),
       );
@@ -184,9 +184,9 @@ const config: AnalyzerConfig = {
           'ASYMMETRIC_RAISE',
           'medium',
           'Raise both arms together',
-          `Peak left/right abduction difference: ${Math.round(asym)}°.`,
+          `Peak left/right abduction difference: ${Math.round(asym)}°. Target: <= ${RULES.armRaise.asymMaxDeg}°.`,
           asym,
-          10,
+          RULES.armRaise.asymMaxDeg,
           ['leftShoulder', 'rightShoulder'],
         ),
       );

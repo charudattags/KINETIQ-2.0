@@ -12,6 +12,7 @@ import {
 import { mountMareyStage } from '../ui/gl/stage';
 import { runSummaryReveal } from '../ui/motion';
 import { MarkArrow, MarkCross, MarkTick } from '../ui/components/Marks';
+import { RollText } from '../ui/components/RollText';
 
 const STRIP_BONES: Array<[number, number]> = [
   [11, 12],
@@ -28,61 +29,76 @@ const STRIP_BONES: Array<[number, number]> = [
   [26, 28],
 ];
 
+function stripBounds(frames: RecordedFrame[]) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let seen = 0;
+  for (const frame of frames) {
+    for (const p of frame.landmarks) {
+      if (!p || p.visibility < 0.3) continue;
+      minX = Math.min(minX, p.x);
+      maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y);
+      maxY = Math.max(maxY, p.y);
+      seen += 1;
+    }
+  }
+  if (!seen) return { minX: 0, minY: 0, maxX: 1, maxY: 1 };
+  const padX = Math.max(0.02, (maxX - minX) * 0.08);
+  const padY = Math.max(0.02, (maxY - minY) * 0.06);
+  return { minX: minX - padX, minY: minY - padY, maxX: maxX + padX, maxY: maxY + padY };
+}
+
 function MuybridgeStrip({ frames, good }: { frames: RecordedFrame[]; good: boolean }) {
   if (!frames.length) {
-    return <p className="ash" style={{ fontSize: 'var(--text-sm)' }}>No keyframes stored for this plate.</p>;
+    return <p className="ash u-text-sm">No keyframes stored for this plate.</p>;
   }
   const slotW = 92;
   const slotH = 114;
+  const plot = { x: 8, y: 6, w: slotW - 16, h: slotH - 30 };
   const width = frames.length * slotW;
+  const b = stripBounds(frames);
+  const bw = Math.max(0.05, b.maxX - b.minX);
+  const bh = Math.max(0.05, b.maxY - b.minY);
+  const scale = Math.min(plot.w / bw, plot.h / bh);
+  const offsetX = plot.x + (plot.w - bw * scale) / 2 - b.minX * scale;
+  const offsetY = plot.y + (plot.h - bh * scale) / 2 - b.minY * scale;
 
   return (
     <svg
       viewBox={`0 0 ${width} ${slotH}`}
-      style={{ width: '100%', maxWidth: width, height: 114, display: 'block' }}
+      className="muybridge-svg"
+      style={{ maxWidth: width }}
       role="img"
       aria-label={`Muybridge motion study strip with ${frames.length} exposures`}
     >
       {frames.map((frame, i) => {
         const x0 = i * slotW;
         const hasFault = frame.faults.length > 0;
-        const stroke = hasFault ? '#FF4D1F' : good ? '#E8E3D6' : '#8C897F';
+        const lineClass = hasFault ? 'strip-line is-fault' : good ? 'strip-line' : 'strip-line is-ash';
+        const captionClass = hasFault ? 'strip-caption is-fault' : 'strip-caption';
         return (
           <g key={i} transform={`translate(${x0}, 0)`}>
-            <rect
-              x={1}
-              y={2}
-              width={slotW - 2}
-              height={slotH - 20}
-              fill="none"
-              stroke="rgba(232,227,214,0.16)"
-              strokeWidth={1}
-            />
-            {STRIP_BONES.map(([a, b], bi) => {
+            <rect x={1} y={1} width={slotW - 2} height={slotH - 20} className="strip-cell" />
+            {STRIP_BONES.map(([a, bIdx], bi) => {
               const pa = get(frame.landmarks, a);
-              const pb = get(frame.landmarks, b);
+              const pb = get(frame.landmarks, bIdx);
               if (pa.visibility < 0.3 || pb.visibility < 0.3) return null;
               return (
                 <line
                   key={bi}
-                  x1={6 + pa.x * (slotW - 12)}
-                  y1={6 + pa.y * (slotH - 28)}
-                  x2={6 + pb.x * (slotW - 12)}
-                  y2={6 + pb.y * (slotH - 28)}
-                  stroke={stroke}
-                  strokeWidth={1.5}
+                  x1={offsetX + pa.x * scale}
+                  y1={offsetY + pa.y * scale}
+                  x2={offsetX + pb.x * scale}
+                  y2={offsetY + pb.y * scale}
+                  className={lineClass}
                   strokeDasharray={hasFault ? '3 2' : undefined}
                 />
               );
             })}
-            <text
-              x={slotW / 2}
-              y={slotH - 4}
-              textAnchor="middle"
-              fill={hasFault ? '#FF4D1F' : '#8C897F'}
-              fontSize="10"
-              fontFamily="JetBrains Mono, monospace"
-            >
+            <text x={slotW / 2} y={slotH - 5} textAnchor="middle" className={captionClass}>
               {String(i + 1).padStart(2, '0')} {frame.phase.slice(0, 3).toUpperCase()}
             </text>
           </g>
@@ -94,7 +110,6 @@ function MuybridgeStrip({ frames, good }: { frames: RecordedFrame[]; good: boole
 
 interface SummaryScreenProps {
   session: SessionRecord | null;
-  captures: CapturedRep[];
   tier: MotionTier;
   onStartMeasure: () => void;
   onInspectCapture: (capture: CapturedRep) => void;
@@ -105,7 +120,6 @@ interface SummaryScreenProps {
 
 export function SummaryScreen({
   session,
-  captures,
   tier,
   onStartMeasure,
   onInspectCapture,
@@ -113,7 +127,7 @@ export function SummaryScreen({
   onAsk,
   onWebglError,
 }: SummaryScreenProps) {
-  const rootRef = useRef<HTMLElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [selectedPlateIdx, setSelectedPlateIdx] = useState(0);
 
@@ -127,7 +141,12 @@ export function SummaryScreen({
   }, [session?.id, tier]);
 
   const reps = session?.reps ?? [];
-  const activeStrip = reps[selectedPlateIdx]?.strip ?? captures[0]?.frames ?? [];
+  const activeStrip =
+    reps[selectedPlateIdx]?.replayFrames ??
+    reps[selectedPlateIdx]?.strip ??
+    reps[0]?.replayFrames ??
+    reps[0]?.strip ??
+    [];
 
   useEffect(() => {
     const box = stageRef.current;
@@ -159,14 +178,14 @@ export function SummaryScreen({
     return (
       <section className="plate-page">
         <span className="eyebrow">03 · Motion-study plates</span>
-        <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-2)' }}>
+        <h1 className="display u-text-title u-mt-2">
           No completed set yet
         </h1>
-        <p className="measure ash" style={{ marginTop: 'var(--sp-3)', marginBottom: 'var(--sp-5)' }}>
+        <p className="measure ash u-mt-3 u-mb-5">
           Complete a set in Measure and hold Stop to expose numbered Muybridge rep strips, form scores, and personal-best tracking.
         </p>
         <button type="button" className="btn-primary" onClick={onStartMeasure}>
-          Open measurement stage <MarkArrow size={16} />
+          <RollText text="Open measurement stage" /> <MarkArrow size={16} />
         </button>
       </section>
     );
@@ -176,57 +195,61 @@ export function SummaryScreen({
   const hasPersonalBest = reps.some((r) => r.score.isPersonalBest);
 
   return (
-    <section ref={rootRef} className="plate-page">
+    <div ref={rootRef} className="summary-root">
       {hasPersonalBest && (
         <div className="pb-fullbleed" data-summary-hero data-summary-item>
           <div>
             <span className="eyebrow">Personal best exposure</span>
-            <h2 className="display" style={{ fontSize: 'var(--text-hero)', marginTop: 'var(--sp-1)' }}>
+            <h2 className="display u-text-hero u-mt-1">
               Peak Form {Math.round(session.bestRepScore ?? 0)}/100
             </h2>
           </div>
-          <div className="numeral" style={{ fontSize: 'var(--text-lead)' }}>
+          <div className="numeral u-text-lead">
             {meta.name} · {session.dateISO.slice(0, 10)}
           </div>
         </div>
       )}
 
+      <section className="plate-page">
       <div className="asymmetric-grid" data-summary-hero={!hasPersonalBest || undefined} data-summary-item>
         <div>
           <span className="eyebrow">03 · Session summary · {session.dateISO.slice(0, 10)}</span>
-          <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-2)' }}>
+          <h1 className="display u-text-title u-mt-2">
             {meta.name}
           </h1>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 'var(--sp-4)', marginTop: 'var(--sp-5)', paddingTop: 'var(--sp-4)', borderTop: '1px solid var(--rule)' }}>
-            <div>
-              <span className="eyebrow">Mean score</span>
-              <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-                {Math.round(session.avgScore ?? session.formAccuracyPct)}
-              </div>
+          <div className="ledger summary-ledger">
+            <div className="ledger-row">
+              <span className="ledger-key">Mean score</span>
+              <span className="ledger-val">
+                <span className="numeral ledger-num">{Math.round(session.avgScore ?? session.formAccuracyPct)}</span>
+                <span className="ash ledger-note">/ 100</span>
+              </span>
             </div>
-            <div>
-              <span className="eyebrow">Clean reps</span>
-              <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-                {session.goodReps}/{session.totalReps}
-              </div>
+            <div className="ledger-row">
+              <span className="ledger-key">Clean reps</span>
+              <span className="ledger-val">
+                <span className="numeral ledger-num">
+                  {session.goodReps}/{session.totalReps}
+                </span>
+              </span>
             </div>
-            <div>
-              <span className="eyebrow">Avg ROM</span>
-              <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-                {Math.round(session.avgRomDegrees)}°
-              </div>
+            <div className="ledger-row">
+              <span className="ledger-key">Avg ROM</span>
+              <span className="ledger-val">
+                <span className="numeral ledger-num">{Math.round(session.avgRomDegrees)}°</span>
+              </span>
             </div>
-            <div>
-              <span className="eyebrow">Focus</span>
-              <div style={{ fontSize: 'var(--text-lead)', marginTop: 'var(--sp-1)' }}>
+            <div className="ledger-row">
+              <span className="ledger-key">Focus</span>
+              <span className="ledger-val">
                 {session.dominantFault ? faultLabel(session.dominantFault) : 'Clean form'}
-              </div>
+              </span>
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)', alignItems: 'center', marginTop: 'var(--sp-5)' }}>
+          <div className="u-flex u-wrap u-gap-4 u-items-center u-mt-5">
             <button type="button" className="btn-primary" onClick={onStartMeasure}>
-              Measure new set <MarkArrow size={16} />
+              <RollText text="Measure new set" /> <MarkArrow size={16} />
             </button>
             <button type="button" className="btn-secondary" onClick={onOpenProgress}>
               Weekly log
@@ -249,23 +272,18 @@ export function SummaryScreen({
 
         <div
           ref={stageRef}
-          style={{
-            minHeight: 280,
-            height: 320,
-            border: '1px solid var(--rule)',
-            display: 'grid',
-            placeItems: 'center',
-          }}
+          
+          role="img"
           aria-label="3D landmark trajectory view"
-        >
+         className="u-min-h-280px u-h-320px u-border-rule u-grid u-place-center">
           {!activeStrip.length && <span className="ash">No 3D keyframes stored</span>}
         </div>
       </div>
 
-      <section style={{ marginTop: 'var(--sp-6)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--sp-3)' }}>
+      <section className="u-mt-6">
+        <div className="u-flex u-justify-space-between u-items-baseline u-mb-3">
           <h2 className="eyebrow">Repetition plates ({reps.length})</h2>
-          <span className="numeral ash" style={{ fontSize: 'var(--text-sm)' }}>
+          <span className="numeral ash u-text-sm">
             Solid + tick = clean / Dashed + cross = fault
           </span>
         </div>
@@ -274,13 +292,9 @@ export function SummaryScreen({
           <p className="ash">No per-rep keyframe strips stored for this session.</p>
         ) : (
           reps.map((rep, idx) => {
-            const liveCap = captures.find(
-              (c) => c.result.index === rep.index && c.exerciseId === session.exerciseId,
-            );
             const storedFrames = rep.replayFrames ?? rep.strip ?? [];
             const replayCap: CapturedRep | null =
-              liveCap ??
-              (storedFrames.length >= 2
+              storedFrames.length >= 2
                 ? {
                     id: `${session.id}-rep-${rep.index}`,
                     exerciseId: session.exerciseId,
@@ -308,28 +322,28 @@ export function SummaryScreen({
                           ),
                     },
                   }
-                : null);
+                : null;
             return (
               <article key={`${session.id}-${idx}-${rep.index}`} className="muybridge-plate" data-summary-plate data-summary-item>
                 <div className="plate-head">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
-                    <span className="numeral" style={{ fontWeight: 500 }}>
+                  <div className="u-flex u-items-center u-gap-3 u-wrap">
+                    <span className="numeral u-fw-500">
                       PLATE {String(idx + 1).padStart(2, '0')}
                     </span>
-                    <span className="numeral" style={{ color: rep.good ? 'var(--bone)' : 'var(--signal)' }}>
+                    <span className={`numeral ${rep.good ? 'u-text-bone' : 'u-text-signal'}`}>
                       {rep.good ? <MarkTick size={14} /> : <MarkCross size={14} />} {rep.score.total}/100
                     </span>
-                    <span className="numeral ash" style={{ fontSize: 'var(--text-sm)' }}>
+                    <span className="numeral ash u-text-sm">
                       ROM {Math.round(rep.romDeg)}° · {(rep.durationMs / 1000).toFixed(1)}s
                     </span>
                     {rep.score.isPersonalBest && (
-                      <span className="numeral" style={{ color: 'var(--signal)' }}>
+                      <span className="numeral u-text-signal">
                         PB
                       </span>
                     )}
                   </div>
-                  <div style={{ display: 'flex', gap: 'var(--sp-3)', alignItems: 'center' }}>
-                    <span className="ash" style={{ fontSize: 'var(--text-sm)' }}>
+                  <div className="u-flex u-gap-3 u-items-center">
+                    <span className="ash u-text-sm">
                       {rep.faults.length ? rep.faults.map((f) => faultLabel(f)).join(' / ') : 'All checks passed'}
                     </span>
                     <button
@@ -356,6 +370,7 @@ export function SummaryScreen({
           })
         )}
       </section>
-    </section>
+      </section>
+    </div>
   );
 }

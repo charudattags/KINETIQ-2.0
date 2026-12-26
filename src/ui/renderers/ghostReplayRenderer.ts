@@ -9,6 +9,7 @@ import {
   type RecordedFrame,
   type V3,
 } from '../../sdk';
+import type { Palette } from '../palette';
 
 export type ReplayMode = 'focus' | 'full';
 
@@ -59,7 +60,7 @@ export function computeReplayCamera(
   height: number,
 ): CameraTransform {
   if (!frames.length) {
-    return { scale: height * 0.35, cx: 0, cy: height * 0.04, yaw: 0.38, pitch: 0.05, origin: { x: 0, y: 0, z: 0 } };
+    return { scale: height * 0.5, cx: 0, cy: height * 0.2, yaw: 0.38, pitch: 0.05, origin: { x: 0, y: 0, z: 0 } };
   }
   let minY = Infinity;
   let maxY = -Infinity;
@@ -80,9 +81,9 @@ export function computeReplayCamera(
   const bodyHeight = Math.max(0.6, maxY - minY);
   const origin = { x: ax / samples, y: maxY, z: az / samples };
   return {
-    scale: (height * 0.52) / bodyHeight,
+    scale: (height * 0.68) / bodyHeight,
     cx: 0,
-    cy: height * 0.08,
+    cy: height * 0.4,
     yaw: 0.4,
     pitch: 0.04,
     origin,
@@ -112,12 +113,14 @@ interface Pt {
 export class GhostReplayRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  private palette: Palette;
   private width = 0;
   private height = 0;
   private dpr = 1;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, palette: Palette) {
     this.canvas = canvas;
+    this.palette = palette;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is unavailable');
     this.ctx = ctx;
@@ -355,7 +358,7 @@ export class GhostReplayRenderer {
         if (opts.label) {
           ctx.font = '500 12px "JetBrains Mono", monospace';
           const w = ctx.measureText(opts.label).width + 16;
-          ctx.fillStyle = '#0C0D0A';
+          ctx.fillStyle = this.palette.casing;
           ctx.fillRect(to.x + 12, to.y - 30, w, 22);
           ctx.strokeStyle = rgba(accent, 0.35);
           ctx.strokeRect(to.x + 12, to.y - 30, w, 22);
@@ -371,9 +374,9 @@ export class GhostReplayRenderer {
     const ctx = this.ctx;
     ctx.save();
     ctx.font = '500 11px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(232, 227, 214, 0.6)';
+    ctx.fillStyle = rgba(this.palette.text, 0.6);
     ctx.fillText(text, 20, this.height - 28);
-    ctx.fillStyle = 'rgba(140, 137, 127, 0.9)';
+    ctx.fillStyle = rgba(this.palette.secondary, 0.9);
     ctx.fillText(sub, 20, this.height - 12);
     ctx.restore();
   }

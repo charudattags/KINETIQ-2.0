@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   addProfile,
   buildBackupPayload,
@@ -26,7 +26,8 @@ import {
   type SessionRecord,
   type UserProfile,
 } from '../sdk';
-import { DEFAULT_PALETTE } from '../ui/renderers/skeletonRenderer';
+import { readPalette } from '../ui/palette';
+import { RollText } from '../ui/components/RollText';
 import { hashToScreen, navTabForScreen, NAV_TABS, screenToHash, type NavTabId, type ScreenId } from '../ui/router';
 import { effectiveMotionTier, useReducedMotionPreference } from '../ui/tier';
 import { FilmGateTransition } from '../ui/components/FilmGateTransition';
@@ -70,6 +71,8 @@ export default function App() {
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [profileId, setProfileId] = useState('');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const profilePopoverRef = useRef<HTMLDivElement | null>(null);
   const [newProfileName, setNewProfileName] = useState('');
   const [newProfileTag, setNewProfileTag] = useState('Session log');
   const [allSessions, setAllSessions] = useState<SessionRecord[]>([]);
@@ -100,6 +103,7 @@ export default function App() {
 
   const reducedMotion = useReducedMotionPreference();
   const activeTier = effectiveMotionTier(studio.motionTier, reducedMotion);
+  const palette = useMemo(() => readPalette(), []);
 
   const refresh = useCallback(async () => {
     const [nextProfiles, nextSessions] = await Promise.all([loadProfiles(), loadSessions()]);
@@ -109,6 +113,31 @@ export default function App() {
   }, []);
 
   useEffect(() => onStorageError(setStorageError), []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const popover = profilePopoverRef.current;
+    const first = popover?.querySelector<HTMLElement>('button, input');
+    first?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+        profileTriggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (popover?.contains(target) || profileTriggerRef.current?.contains(target)) return;
+      setProfileMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [profileMenuOpen]);
 
   useEffect(() => {
     let alive = true;
@@ -285,7 +314,7 @@ export default function App() {
 
   if (!booted || !profile) {
     return (
-      <div className="marey-shell" style={{ justifyContent: 'center', alignItems: 'center' }}>
+      <div className="marey-shell u-justify-center u-items-center">
         <span className="eyebrow">Initializing MAREY</span>
       </div>
     );
@@ -316,7 +345,7 @@ export default function App() {
   const currentTabLabel = NAV_TABS.find((t) => t.id === activeTab)?.label ?? screen;
 
   return (
-    <div className="marey-shell">
+    <div className={`marey-shell ${screen === 'workout' || screen === 'calibration' ? 'is-live' : ''}`}>
       <FilmGateTransition
         transitionKey={screen}
         tier={screen === 'workout' ? 'minimal' : activeTier}
@@ -335,50 +364,59 @@ export default function App() {
         <div className="topbar-actions">
           <button
             type="button"
+            ref={profileTriggerRef}
             className="profile-trigger"
             onClick={() => setProfileMenuOpen((v) => !v)}
             aria-expanded={profileMenuOpen}
+            aria-controls="profile-switcher"
           >
             <span>{profile.name}</span>
           </button>
         </div>
 
         {profileMenuOpen && (
-          <div className="profile-popover" role="dialog" aria-label="Switch tester profile">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div
+            id="profile-switcher"
+            ref={profilePopoverRef}
+            className="profile-popover"
+            role="dialog"
+            aria-modal="false"
+            aria-label="Switch tester profile"
+          >
+            <div className="u-flex u-justify-space-between u-items-center">
               <span className="eyebrow">Testers ({profiles.length})</span>
               <button
                 type="button"
-                className="btn-outline"
-                style={{ minWidth: 44, justifyContent: 'center' }}
+                className="btn-outline u-min-w-44px u-justify-center"
+                
                 aria-label="Close tester switcher"
                 onClick={() => setProfileMenuOpen(false)}
               >
                 <MarkCross size={15} />
               </button>
             </div>
-            <div style={{ display: 'grid', gap: 'var(--sp-2)' }}>
+            <div className="u-grid u-gap-2">
               {profiles.map((p) => (
-                <div key={p.id} style={{ display: 'flex', gap: 'var(--sp-2)' }}>
+                <div key={p.id} className="u-flex u-gap-2">
                   <button
                     type="button"
-                    className={`btn-outline ${p.id === profile.id ? 'is-active' : ''}`}
-                    style={{ flex: 1, justifyContent: 'space-between' }}
+                    className={`btn-outline ${p.id === profile.id ? 'is-active' : ''} u-flex-1 u-justify-space-between`}
+                    
                     onClick={() => {
                       setProfileId(p.id);
                       setProfileMenuOpen(false);
                     }}
                   >
                     <span>{p.name}</span>
-                    <span className="ash" style={{ fontSize: '0.78rem' }}>
+                    <span className="ash u-fs-078rem">
                       {p.tag}
                     </span>
                   </button>
                   {profiles.length > 1 && (
                     <button
                       type="button"
-                      className="btn-outline"
-                      style={{ minWidth: 44, justifyContent: 'center' }}
+                      className="btn-outline u-min-w-44px u-justify-center"
+                      
                       aria-label={`Delete ${p.name}`}
                       onClick={() => void handleDeleteProfile(p.id)}
                     >
@@ -389,7 +427,7 @@ export default function App() {
               ))}
             </div>
             <form
-              style={{ display: 'grid', gap: 'var(--sp-2)', paddingTop: 'var(--sp-2)', borderTop: '1px solid var(--rule)' }}
+              
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!newProfileName.trim()) return;
@@ -397,7 +435,7 @@ export default function App() {
                 setNewProfileName('');
                 setProfileMenuOpen(false);
               }}
-            >
+             className="u-grid u-gap-2 u-pt-2 u-border-top">
               <input
                 className="field-input"
                 value={newProfileName}
@@ -413,7 +451,7 @@ export default function App() {
                 aria-label="Focus tag"
               />
               <button type="submit" className="btn-primary" disabled={!newProfileName.trim()}>
-                Create tester
+                <RollText text="Create tester" />
               </button>
             </form>
           </div>
@@ -421,9 +459,9 @@ export default function App() {
       </header>
 
       {(storageError || webglWarning) && (
-        <div className="plate-page" style={{ paddingBottom: 0 }}>
+        <div className="plate-page u-pb-0px">
           {storageError && (
-            <div className="alert-strip" role="alert" style={{ marginBottom: 'var(--sp-3)' }}>
+            <div className="alert-strip u-mb-3" role="alert">
               <span>
                 <strong>{storageError.title}:</strong> {storageError.message}
               </span>
@@ -489,7 +527,7 @@ export default function App() {
             onExercise={setExercise}
             rehab={rehab}
             onRehab={setRehab}
-            palette={DEFAULT_PALETTE}
+            palette={palette}
             activeCapture={activeCapture}
             onCapture={handleCapture}
             onInspect={(capture) => {
@@ -521,7 +559,6 @@ export default function App() {
         {screen === 'summary' && (
           <SummaryScreen
             session={summarySession ?? sessions[sessions.length - 1] ?? null}
-            captures={captures}
             tier={activeTier}
             onStartMeasure={() => navigate('workout')}
             onInspectCapture={(capture) => {
@@ -538,7 +575,7 @@ export default function App() {
           <ReplayScreen
             capture={activeCapture}
             captures={captures}
-            palette={DEFAULT_PALETTE}
+            palette={palette}
             profile={profile}
             onSelect={setActiveCapture}
             onDemo={handleDemo}
@@ -622,7 +659,7 @@ export default function App() {
       <footer className="marey-footer">
         <span>{DISCLAIMER}</span>
         <span>
-          {llmReady ? 'Hybrid coach online' : 'On-device only'} · Video never leaves browser
+          {llmReady ? 'On-device video · hybrid coach' : 'On-device only'} · Video never leaves browser
         </span>
       </footer>
     </div>

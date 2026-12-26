@@ -9,6 +9,8 @@ import {
   type LandmarkClip,
 } from '../sdk';
 import { MarkArrow, MarkTick } from '../ui/components/Marks';
+import { RollText } from '../ui/components/RollText';
+import { plural } from '../ui/format';
 
 const REFERENCE_VIDEOS: Array<{ title: string; url: string; exerciseId: ExerciseId; license: string }> = [
   {
@@ -71,19 +73,19 @@ export function TestLabScreen({
 
   return (
     <section className="plate-page">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 'var(--sp-4)', marginBottom: 'var(--sp-6)' }}>
+      <div className="u-flex u-justify-space-between u-items-flex-end u-wrap u-gap-4 u-mb-6">
         <div>
           <span className="eyebrow">05 · Headless SDK verification</span>
-          <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-1)' }}>
+          <h1 className="display u-text-title u-mt-1">
             TestLab
           </h1>
-          <p className="measure ash" style={{ fontSize: 'var(--text-sm)' }}>
+          <p className="measure ash u-text-sm">
             Run the UI-free engine against real landmark JSON clips or analyze real exercise videos through MediaPipe.
           </p>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)', alignItems: 'center' }}>
-          <label className="btn-primary" style={{ cursor: 'pointer' }}>
-            Analyze video (.mp4 / .webm) <MarkArrow size={15} />
+        <div className="u-flex u-wrap u-gap-3 u-items-center">
+          <label className="btn-primary u-cursor-pointer">
+            <RollText text="Analyze video (.mp4 / .webm)" /> <MarkArrow size={15} />
             <input
               type="file"
               accept="video/*,.mp4,.webm,.ogv,.mov"
@@ -94,7 +96,7 @@ export function TestLabScreen({
               }}
             />
           </label>
-          <label className="btn-outline" style={{ cursor: 'pointer' }}>
+          <label className="btn-outline u-cursor-pointer">
             Load landmark JSON
             <input
               type="file"
@@ -117,21 +119,21 @@ export function TestLabScreen({
       </div>
 
       {error && (
-        <div className="alert-strip" role="alert" style={{ marginBottom: 'var(--sp-4)' }}>
+        <div className="alert-strip u-mb-4" role="alert">
           <span>{error}</span>
         </div>
       )}
 
-      <div className="asymmetric-grid" style={{ marginBottom: 'var(--sp-6)' }}>
+      <div className="asymmetric-grid u-mb-6">
         <section className="hairline-block">
           <span className="eyebrow">Open-license reference videos</span>
-          <div style={{ display: 'grid', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+          <div className="u-grid u-gap-2 u-mt-3">
             {REFERENCE_VIDEOS.map((vid) => (
               <button
                 key={vid.url}
                 type="button"
-                className="btn-outline"
-                style={{ justifyContent: 'space-between' }}
+                className="btn-outline u-justify-space-between"
+                
                 onClick={() => onAnalyzeVideoInLive(vid.url, vid.exerciseId, vid.title)}
               >
                 <span>{vid.title}</span>
@@ -142,9 +144,9 @@ export function TestLabScreen({
         </section>
 
         <section className="hairline-block">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="u-flex u-justify-space-between u-items-center">
             <span className="eyebrow">Captured clips ({recordedClips.length})</span>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 'var(--text-sm)' }} className="ash">
+            <label className="ash u-inline-flex u-items-center u-gap-8px u-text-sm">
               <input
                 type="checkbox"
                 checked={smooth}
@@ -157,11 +159,11 @@ export function TestLabScreen({
             </label>
           </div>
           {recordedClips.length === 0 ? (
-            <p className="ash" style={{ marginTop: 'var(--sp-3)', fontSize: 'var(--text-sm)' }}>
+            <p className="ash u-mt-3 u-text-sm">
               No live-recorded clips yet. Run a camera/video set or load a `.json` file above.
             </p>
           ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-flex u-wrap u-gap-2 u-mt-3">
               {recordedClips.map((item) => (
                 <button
                   key={item.id}
@@ -178,42 +180,36 @@ export function TestLabScreen({
       </div>
 
       {report && activeClip && (
-        <section className="hairline-block" style={{ marginBottom: 'var(--sp-6)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 'var(--sp-4)', marginBottom: 'var(--sp-4)' }}>
-            <div>
-              <span className="eyebrow">Reps</span>
-              <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-                {report.totalReps}
-              </div>
-              <span className="ash numeral" style={{ fontSize: 'var(--text-sm)' }}>
-                {report.goodReps} clean
+        <section className="hairline-block u-mb-6">
+          <div className="ledger testlab-ledger">
+            <div className="ledger-row">
+              <span className="ledger-key">Reps</span>
+              <span className="ledger-val">
+                <span className="numeral ledger-num">{report.totalReps}</span>
+                <span className="ash ledger-note">{report.goodReps} clean</span>
               </span>
             </div>
-            <div>
-              <span className="eyebrow">Avg score</span>
-              <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-                {report.avgScore}
-              </div>
-              <span className="ash numeral" style={{ fontSize: 'var(--text-sm)' }}>
-                best {report.bestScore}/100
+            <div className="ledger-row">
+              <span className="ledger-key">Avg score</span>
+              <span className="ledger-val">
+                <span className="numeral ledger-num">{report.avgScore}</span>
+                <span className="ash ledger-note">best {report.bestScore}/100</span>
               </span>
             </div>
-            <div>
-              <span className="eyebrow">Avg ROM</span>
-              <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-                {Math.round(report.avgRomDeg)}°
-              </div>
-              <span className="ash" style={{ fontSize: 'var(--text-sm)' }}>
-                {EXERCISE_BY_ID[report.exerciseId].short}
+            <div className="ledger-row">
+              <span className="ledger-key">Avg ROM</span>
+              <span className="ledger-val">
+                <span className="numeral ledger-num">{Math.round(report.avgRomDeg)}°</span>
+                <span className="ash ledger-note">{EXERCISE_BY_ID[report.exerciseId].short}</span>
               </span>
             </div>
-            <div>
-              <span className="eyebrow">Headless runtime</span>
-              <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-                {report.elapsedMs.toFixed(1)}ms
-              </div>
-              <span className="ash numeral" style={{ fontSize: 'var(--text-sm)' }}>
-                {report.frameCount} frames · {activeClip.source ?? 'file'}
+            <div className="ledger-row">
+              <span className="ledger-key">Headless runtime</span>
+              <span className="ledger-val">
+                <span className="numeral ledger-num">{report.elapsedMs.toFixed(1)}ms</span>
+                <span className="ash ledger-note">
+                  {plural(report.frameCount, 'frame')} · {activeClip.source ?? 'file'}
+                </span>
               </span>
             </div>
           </div>
@@ -243,13 +239,13 @@ export function TestLabScreen({
         <span className="eyebrow">Paste landmark JSON</span>
         <textarea
           rows={4}
-          className="field-input numeral"
-          style={{ marginTop: 'var(--sp-3)', fontSize: '0.8rem' }}
+          className="field-input numeral u-mt-3 u-fs-08rem"
+          
           value={jsonInput}
           onChange={(e) => setJsonInput(e.target.value)}
           placeholder='{"version":1,"exerciseId":"squat","rehab":false,"fps":30,"frames":[...]}'
         />
-        <div style={{ marginTop: 'var(--sp-3)' }}>
+        <div className="u-mt-3">
           <button
             type="button"
             className="btn-outline"

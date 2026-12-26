@@ -7,6 +7,7 @@ import {
   type WeekSummary,
 } from '../sdk';
 import { MarkArrow, MarkTick } from '../ui/components/Marks';
+import { RollText } from '../ui/components/RollText';
 
 interface HomeScreenProps {
   profile: UserProfile;
@@ -48,10 +49,10 @@ export function HomeScreen({
       <div className="asymmetric-grid">
         <div>
           <span className="eyebrow">01 · Movement protocol</span>
-          <h1 className="display" style={{ fontSize: 'var(--text-hero)', marginTop: 'var(--sp-2)' }}>
+          <h1 className="display u-text-hero u-mt-2">
             Select &amp; Measure
           </h1>
-          <p className="measure ash" style={{ marginTop: 'var(--sp-3)', marginBottom: 'var(--sp-5)' }}>
+          <p className="measure ash u-mt-3 u-mb-5">
             {selected.description}
           </p>
 
@@ -61,20 +62,41 @@ export function HomeScreen({
               return (
                 <button
                   key={item.id}
+                  id={`exercise-option-${item.id}`}
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   className={`exercise-row ${active ? 'is-selected' : ''}`}
                   onClick={() => onExercise(item.id)}
+                  onKeyDown={(e) => {
+                    const dir =
+                      e.key === 'ArrowDown' || e.key === 'ArrowRight'
+                        ? 1
+                        : e.key === 'ArrowUp' || e.key === 'ArrowLeft'
+                          ? -1
+                          : 0;
+                    if (!dir && e.key !== 'Home' && e.key !== 'End') return;
+                    e.preventDefault();
+                    const next = dir
+                      ? EXERCISES[(idx + dir + EXERCISES.length) % EXERCISES.length]
+                      : e.key === 'Home'
+                        ? EXERCISES[0]
+                        : EXERCISES[EXERCISES.length - 1];
+                    onExercise(next.id);
+                    requestAnimationFrame(() => {
+                      document.getElementById(`exercise-option-${next.id}`)?.focus();
+                    });
+                  }}
                 >
                   <span className="numeral ash">{String(idx + 1).padStart(2, '0')}</span>
                   <span>
-                    <strong style={{ display: 'block', fontWeight: 500 }}>{item.name}</strong>
-                    <span className="ash" style={{ fontSize: 'var(--text-sm)' }}>
+                    <strong className="u-block u-fw-500">{item.name}</strong>
+                    <span className="ash u-text-sm">
                       {item.tagline}
                     </span>
                   </span>
-                  <span className="numeral" style={{ fontSize: 'var(--text-sm)', color: active ? 'var(--signal)' : 'var(--ash)' }}>
+                  <span className={`numeral u-text-sm ${active ? 'u-text-signal' : 'ash'}`}>
                     {item.targetReps} reps
                   </span>
                 </button>
@@ -82,9 +104,9 @@ export function HomeScreen({
             })}
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)', alignItems: 'center', marginTop: 'var(--sp-5)' }}>
+          <div className="u-flex u-wrap u-gap-4 u-items-center u-mt-5">
             <button type="button" className="btn-primary" onClick={onStartCamera}>
-              Calibrate &amp; start camera <MarkArrow size={16} />
+              <RollText text="Calibrate & start camera" /> <MarkArrow size={16} />
             </button>
 
             <button
@@ -98,11 +120,11 @@ export function HomeScreen({
             </button>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)', marginTop: 'var(--sp-4)' }}>
+          <div className="u-flex u-wrap u-gap-4 u-mt-4">
             <button type="button" className="btn-secondary" onClick={onStartSimulated}>
               Simulated rig demo
             </button>
-            <label className="btn-secondary" style={{ cursor: 'pointer' }}>
+            <label className="btn-secondary u-cursor-pointer">
               Analyze video (.mp4 / .webm)
               <input
                 type="file"
@@ -120,13 +142,13 @@ export function HomeScreen({
           </div>
         </div>
 
-        <aside style={{ display: 'grid', gap: 'var(--sp-5)' }}>
+        <aside className="u-grid u-gap-5">
           <div className="hairline-block">
             <span className="eyebrow">Active subject</span>
-            <h2 style={{ fontSize: 'var(--text-lead)', fontWeight: 500, marginTop: 'var(--sp-2)' }}>
+            <h2 className="u-text-lead u-fw-500 u-mt-2">
               {profile.name}
             </h2>
-            <p className="ash" style={{ fontSize: 'var(--text-sm)' }}>
+            <p className="ash u-text-sm">
               {profile.tag}
             </p>
           </div>
@@ -134,11 +156,11 @@ export function HomeScreen({
           <div className="hairline-block">
             <span className="eyebrow">7-day measurement log</span>
             {weekly.sessions === 0 ? (
-              <p className="ash" style={{ marginTop: 'var(--sp-3)', fontSize: 'var(--text-sm)' }}>
+              <p className="ash u-mt-3 u-text-sm">
                 No sessions recorded yet. Complete a calibrated set to populate accuracy, range, and rep strips.
               </p>
             ) : (
-              <div style={{ display: 'grid', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+              <div className="u-grid u-gap-2 u-mt-3">
                 <div className="hud-metric-line">
                   <span className="ash">Weekly accuracy</span>
                   <span className="numeral">{weekly.accuracy}%</span>
@@ -161,7 +183,7 @@ export function HomeScreen({
                 )}
               </div>
             )}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-flex u-wrap u-gap-4 u-mt-3">
               <button type="button" className="btn-secondary" onClick={onOpenProgress}>
                 Open full log
               </button>
@@ -176,7 +198,7 @@ export function HomeScreen({
 
           <div className="hairline-block">
             <span className="eyebrow">On-device privacy</span>
-            <p className="ash" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>
+            <p className="ash u-mt-2 u-text-sm">
               Video frames are processed locally via WebAssembly/WebGL and discarded immediately. Only landmark telemetry you choose to save stays in IndexedDB.
             </p>
           </div>

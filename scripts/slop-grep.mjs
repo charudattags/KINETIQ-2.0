@@ -15,7 +15,12 @@ function walk(dir) {
   return out;
 }
 
-const files = [...walk(srcDir), path.join(root, 'index.html')].filter((f) => fs.existsSync(f));
+const files = [...walk(srcDir), path.join(root, 'index.html'), path.join(root, 'examples', 'embed.html')].filter(
+  (f) => fs.existsSync(f),
+);
+
+const tokensFile = path.join(srcDir, 'styles', 'tokens.css');
+const literalColorRe = /#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d|hsla?\(\s*\d/;
 
 const hardCopyBans = [
   /\bheals\b/i,
@@ -34,7 +39,7 @@ const hardStyleBans = [
   { re: /transition:\s*all\b/i, label: 'transition: all' },
   { re: /bg-gradient|linear-gradient|radial-gradient|background-clip:\s*text/i, label: 'gradient/gradient-text' },
   { re: /from-purple|purple|violet|indigo/i, label: 'banned purple/violet/indigo' },
-  { re: /Space Grotesk|Orbitron|Plus Jakarta Sans|\bSyne\b|\bInter\b|\bRoboto\b/i, label: 'banned font family' },
+  { re: /Space Grotesk|Orbitron|Plus Jakarta Sans|\bSyne\b|\bInter\b|\bRoboto\b|system-ui/i, label: 'banned font family' },
 ];
 
 const headlessDirs = [
@@ -77,6 +82,12 @@ for (const file of files) {
           errors.push(`${rel}:${lineNo} design hard ban (${label}): ${line.trim()}`);
         }
       }
+    }
+
+    // 2b. Palette tokens are the single source of truth: no literal colours outside tokens.css
+    // (browser meta theme-color must be a static hex, so it is exempt)
+    if (file !== tokensFile && literalColorRe.test(line) && !/name="theme-color"/.test(line)) {
+      errors.push(`${rel}:${lineNo} literal colour outside tokens.css: ${line.trim()}`);
     }
 
     // Check cubic-bezier overshoot (> 1 in second or fourth argument)

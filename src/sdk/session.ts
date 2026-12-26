@@ -1,6 +1,7 @@
 import { openCamera, stopCamera } from '../core/camera';
 import { FpsTracker } from '../core/fps';
 import { dist, get, mid } from '../core/geometry';
+import { planVideoSampleTimes, planAdaptiveRemaining } from '../core/videoPacing';
 import { PoseEngine, type ModelQuality } from '../core/poseEngine';
 import { MotionRecorder } from '../core/recorder';
 import { PoseSmoother } from '../core/smoothing';
@@ -71,7 +72,7 @@ export function initialSnapshot(exercise: ExerciseId = 'squat', bestScore = 0): 
       latencyMs: 0,
       landmarks: 0,
       confidence: 0,
-      delegate: '—',
+      delegate: '–',
       model: 'full',
       mode: 'camera',
       inference: 'synthetic',
@@ -91,13 +92,14 @@ export function initialSnapshot(exercise: ExerciseId = 'squat', bestScore = 0): 
     },
     depthTarget: exercise === 'squat' ? 105 : 158,
     repProgress: 0,
+    videoAnalysis: null,
     lastRep: null,
     bestScore,
   };
 }
 
 type VideoWithRVFC = HTMLVideoElement & {
-  requestVideoFrameCallback?: (callback: (now: number, metadata: unknown) => void) => number;
+  requestVideoFrameCallback?: (callback: (now: number, metadata: { presentedFrames?: number }) => void) => number;
   cancelVideoFrameCallback?: (handle: number) => void;
 };
 
@@ -131,7 +133,6 @@ export class MareySession {
   private clipIndex = 0;
   private stream: MediaStream | null = null;
   private videoObjectUrl: string | null = null;
-  private videoEndedListener: (() => void) | null = null;
 
   private running = false;
   private calibrating = false;
@@ -139,7 +140,9 @@ export class MareySession {
   private rafHandle = 0;
   private lastSimFrame = 0;
   private lastDetectedAt = 0;
-  private lastVideoTimestampMs = -1;
+  private lastPresentedFrames: number | null = null;
+  private runToken = 0;
+  private videoAbort = false;
   private lastFrame: PoseFrame | null = null;
   private lastMetrics: Metrics = {};
   private lastActiveFaults: FaultCode[] = [];
@@ -220,6 +223,7 @@ export class MareySession {
     this.lastFrame = null;
     this.lastMetrics = {};
     this.lastActiveFaults = [];
+    this.lastPresentedFrames = null;
     this.emitSnapshot(
       {
         reps: 0,
@@ -229,6 +233,7 @@ export class MareySession {
         metrics: {},
         lastRep: null,
         repProgress: 0,
+        videoAnalysis: null,
         calibration: this.calibration.state,
       },
       true,
@@ -265,6 +270,7 @@ export class MareySession {
     if (this.quality === quality) return;
     this.quality = quality;
     if (!this.running || (this.source !== 'camera' && this.source !== 'video')) return;
+    if (this.snapshot.status === 'analyzing') return;
     this.emitSnapshot({ status: 'starting' }, true);
     try {
       await this.poseEngine.init(quality);
@@ -301,7 +307,7 @@ export class MareySession {
           ...this.snapshot.calibration,
           status: 'locked',
           progress: 1,
-          message: 'Calibration skipped — tracking live.',
+          message: 'Calibration skipped. Tracking live.',
         },
       },
       true,
@@ -341,8 +347,15 @@ export class MareySession {
   private schedulePoseTick(): void {
     if (!this.running) return;
     const vid = this.video as VideoWithRVFC;
-    if ((this.source === 'camera' || this.source === 'video') && typeof vid.requestVideoFrameCallback === 'function') {
-      this.rvfcHandle = vid.requestVideoFrameCallback((now) => {
+    if (this.source === 'camera' && typeof vid.requestVideoFrameCallback === 'function') {
+      this.rvfcHandle = vid.requestVideoFrameCallback((now, metadata) => {
+        const presented = metadata?.presentedFrames;
+        if (typeof presented === 'number') {
+          if (this.lastPresentedFrames !== null && presented > this.lastPresentedFrames + 1) {
+            this.fps.markDropped(presented - this.lastPresentedFrames - 1);
+          }
+          this.lastPresentedFrames = presented;
+        }
         this.poseTick(now);
       });
     } else {
@@ -353,10 +366,6 @@ export class MareySession {
   }
 
   private clearVideoSource(): void {
-    if (this.videoEndedListener) {
-      this.video.removeEventListener('ended', this.videoEndedListener);
-      this.videoEndedListener = null;
-    }
     if (this.videoObjectUrl) {
       URL.revokeObjectURL(this.videoObjectUrl);
       this.videoObjectUrl = null;
@@ -371,6 +380,9 @@ export class MareySession {
 
   async startCamera(opts: { calibrate?: boolean } = {}): Promise<void> {
     this.stopPoseLoop();
+    this.runToken += 1;
+    this.videoAbort = true;
+    this.lastPresentedFrames = null;
     this.clearVideoSource();
     stopCamera(this.stream, this.video);
     this.stream = null;
@@ -378,7 +390,7 @@ export class MareySession {
     this.clip = null;
     this.fps.reset();
     this.calibrating = opts.calibrate ?? true;
-    this.emitSnapshot({ status: 'starting', error: null, warnings: [], mode: 'camera' }, true);
+    this.emitSnapshot({ status: 'starting', error: null, warnings: [], mode: 'camera', videoAnalysis: null }, true);
 
     const cam = await openCamera(this.video);
     if (cam.error || !cam.stream) {
@@ -433,6 +445,8 @@ export class MareySession {
     opts: { loop?: boolean; note?: string } = {},
   ): Promise<void> {
     this.stopPoseLoop();
+    const runToken = (this.runToken += 1);
+    this.videoAbort = true;
     this.clearVideoSource();
     stopCamera(this.stream, this.video);
     this.stream = null;
@@ -440,7 +454,8 @@ export class MareySession {
     this.clip = null;
     this.fps.reset();
     this.calibrating = false;
-    this.emitSnapshot({ status: 'starting', error: null, warnings: [], mode: 'video' }, true);
+    this.resetAssessment();
+    this.emitSnapshot({ status: 'starting', error: null, warnings: [], mode: 'video', videoAnalysis: null }, true);
 
     try {
       const url = typeof source === 'string' ? source : URL.createObjectURL(source);
@@ -449,8 +464,9 @@ export class MareySession {
       this.video.srcObject = null;
       this.video.src = url;
       this.video.muted = true;
-      this.video.loop = opts.loop ?? false;
+      this.video.loop = false;
       this.video.playsInline = true;
+      this.video.preload = 'auto';
 
       await new Promise<void>((resolve, reject) => {
         const onReady = () => {
@@ -474,25 +490,23 @@ export class MareySession {
       });
 
       await this.poseEngine.init(this.quality);
+      if (runToken !== this.runToken) return;
+
       this.source = 'video';
-      this.lastVideoTimestampMs = -1;
-      // Slow video playback on CPU fallback so PoseLandmarker captures enough frames across fast reps
-      this.video.playbackRate = this.poseEngine.delegate === 'CPU' ? 0.25 : 1.0;
-      this.resetAssessment();
-
-      this.videoEndedListener = () => {
-        const clip = this.exportClip(opts.note ?? (typeof source === 'string' ? source : source.name));
-        this.events.emit('videoEnded', clip);
-      };
-      this.video.addEventListener('ended', this.videoEndedListener);
-
-      await this.video.play();
+      this.video.pause();
       this.running = true;
+      this.videoAbort = false;
+      const durationMs = Math.max(
+        1,
+        Math.round((Number.isFinite(this.video.duration) ? this.video.duration : 0) * 1000),
+      );
       this.emitSnapshot(
         {
-          status: 'ready',
+          status: 'analyzing',
           mode: 'video',
           error: null,
+          tracking: true,
+          videoAnalysis: { done: 0, total: 0 },
           telemetry: {
             ...this.snapshot.telemetry,
             delegate: this.poseEngine.delegate,
@@ -503,9 +517,14 @@ export class MareySession {
         },
         true,
       );
-      this.schedulePoseTick();
+      void this.analyzeVideo(
+        durationMs,
+        opts.note ?? (typeof source === 'string' ? source : source.name),
+        runToken,
+      );
     } catch (err) {
       this.clearVideoSource();
+      this.running = false;
       const engineErr: EngineError =
         this.poseEngine.lastError ?? {
           code: 'MODEL_LOAD_FAILED',
@@ -515,12 +534,109 @@ export class MareySession {
           action: 'Choose another file',
         };
       this.events.emit('error', engineErr);
-      this.emitSnapshot({ status: 'error', error: engineErr, tracking: false }, true);
+      this.emitSnapshot({ status: 'error', error: engineErr, tracking: false, videoAnalysis: null }, true);
+    }
+  }
+
+  private awaitSeek(timeSec: number, token: number): Promise<boolean> {
+    const video = this.video;
+    return new Promise((resolve) => {
+      const maxTime = Number.isFinite(video.duration) ? video.duration : timeSec;
+      const target = Math.max(0, Math.min(timeSec, maxTime));
+      if (Math.abs(video.currentTime - target) < 0.0005 && video.readyState >= 2) {
+        resolve(token === this.runToken);
+        return;
+      }
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        video.removeEventListener('seeked', onSeeked);
+        video.removeEventListener('error', onError);
+        clearTimeout(timer);
+        resolve(ok && token === this.runToken);
+      };
+      const onSeeked = () => finish(true);
+      const onError = () => finish(false);
+      const timer = setTimeout(() => finish(false), 3000);
+      video.addEventListener('seeked', onSeeked);
+      video.addEventListener('error', onError);
+      try {
+        video.currentTime = target;
+      } catch {
+        finish(false);
+      }
+    });
+  }
+
+  /**
+   * Offline video analysis: seeks frame-by-frame, so inference latency never
+   * strands the clip (no dropped frames, deterministic sample spacing) and
+   * re-plans sampling once CPU latency is known.
+   */
+  private async analyzeVideo(durationMs: number, note: string | undefined, token: number): Promise<void> {
+    let times = planVideoSampleTimes(durationMs, 30);
+    if (!times.length) times = [0];
+    let total = times.length;
+    let done = 0;
+    const latencies: number[] = [];
+    let replanned = false;
+    let index = 0;
+
+    while (index < times.length) {
+      if (token !== this.runToken || this.videoAbort) return;
+      const tMs = times[index];
+      const seeked = await this.awaitSeek(tMs / 1000, token);
+      if (!seeked) return;
+
+      const started = performance.now();
+      const detected = this.poseEngine.detect(this.video, Math.max(1, Math.round(tMs)));
+      const took = performance.now() - started;
+      latencies.push(took);
+      this.fps.tick(performance.now(), took);
+
+      if (detected.frame) {
+        const rawFrame: PoseFrame = { ...detected.frame, timestamp: tMs };
+        const smoothed = this.smoother.filter(rawFrame, tMs / 1000);
+        this.ingestFrame(smoothed, tMs, {
+          peopleCount: detected.peopleCount,
+          brightness: detected.brightness,
+        });
+      }
+
+      done += 1;
+      index += 1;
+
+      if (!replanned && done >= 4 && index < times.length) {
+        replanned = true;
+        // Ignore the first frame: it pays MediaPipe/XNNPACK warm-up cost.
+        const steady = latencies.slice(1);
+        const avg = steady.reduce((a, b) => a + b, 0) / Math.max(1, steady.length);
+        if (avg > 45) {
+          const remaining = planAdaptiveRemaining({ fromMs: times[index], durationMs, avgLatencyMs: avg });
+          times = [...times.slice(0, index), ...remaining];
+          total = times.length;
+        }
+      }
+
+      this.emitSnapshot({ videoAnalysis: { done, total } });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+
+    if (token !== this.runToken || this.videoAbort) return;
+
+    const clipFps = done > 1 ? Math.min(60, Math.max(1, Math.round(((done - 1) * 1000) / durationMs))) : 30;
+    const clip = this.recorder.exportClip(this.rehab, clipFps, note, 'video');
+    this.emitSnapshot({ status: 'ready', tracking: true, videoAnalysis: { done, total } }, true);
+    if (clip.frames.length >= 15) {
+      this.events.emit('videoEnded', clip);
     }
   }
 
   startSimulation(opts: { calibrate?: boolean } = {}): void {
     this.stopPoseLoop();
+    this.runToken += 1;
+    this.videoAbort = true;
     this.clearVideoSource();
     stopCamera(this.stream, this.video);
     this.stream = null;
@@ -540,6 +656,7 @@ export class MareySession {
         warnings: [],
         tracking: false,
         cue: null,
+        videoAnalysis: null,
         telemetry: {
           ...this.snapshot.telemetry,
           fps: 0,
@@ -563,6 +680,8 @@ export class MareySession {
 
   startClipPlayback(clip: LandmarkClip): void {
     this.stopPoseLoop();
+    this.runToken += 1;
+    this.videoAbort = true;
     this.clearVideoSource();
     stopCamera(this.stream, this.video);
     this.stream = null;
@@ -584,6 +703,7 @@ export class MareySession {
         error: null,
         warnings: [],
         tracking: false,
+        videoAnalysis: null,
         telemetry: {
           ...this.snapshot.telemetry,
           delegate: 'recorded-json',
@@ -599,6 +719,8 @@ export class MareySession {
 
   stop(): void {
     this.stopPoseLoop();
+    this.runToken += 1;
+    this.videoAbort = true;
     this.clearVideoSource();
     stopCamera(this.stream, this.video);
     this.stream = null;
@@ -608,7 +730,10 @@ export class MareySession {
     this.calibrating = false;
     this.voice.cancel();
     this.resetAssessment();
-    this.emitSnapshot({ status: 'idle', tracking: false, error: null, warnings: [] }, true);
+    this.emitSnapshot(
+      { status: 'idle', tracking: false, error: null, warnings: [], videoAnalysis: null },
+      true,
+    );
   }
 
   dispose(): void {
@@ -683,7 +808,7 @@ export class MareySession {
     const { cue, spokenText } = this.coach.update(out.activeFaults, now);
     if (spokenText) this.voice.speak(spokenText.text, spokenText.code, now);
 
-    if (this.autoTier) {
+    if (this.autoTier && this.source !== 'video') {
       const downgrade = this.fps.checkTierDowngrade(this.tier, now);
       if (downgrade) {
         this.tier = downgrade;
@@ -757,13 +882,9 @@ export class MareySession {
     if (!this.running) return;
     this.schedulePoseTick();
 
-    if (this.source === 'camera' || this.source === 'video') {
+    if (this.source === 'camera') {
       if (!this.poseEngine.ready || this.video.readyState < 2) return;
       const detected = this.poseEngine.detect(this.video, now);
-      if (detected.dropped) {
-        this.fps.markDropped();
-        return;
-      }
       if (!detected.frame) {
         if (this.calibrating) {
           const cal = this.calibration.update(null, {}, now, {
@@ -785,25 +906,13 @@ export class MareySession {
       }
       this.lastDetectedAt = now;
 
-      // Adapt video playback speed if inference latency exceeds real-time frame cadence
-      if (this.source === 'video' && this.poseEngine.lastLatencyMs > 55 && this.video.playbackRate > 0.25) {
-        this.video.playbackRate = 0.25;
-      }
-
-      let logicalMs = now;
-      if (this.source === 'video') {
-        const videoMs = Math.round(this.video.currentTime * 1000);
-        logicalMs = videoMs > this.lastVideoTimestampMs ? videoMs : this.lastVideoTimestampMs + 16;
-        this.lastVideoTimestampMs = logicalMs;
-      }
-
       const rawFrame: PoseFrame = {
         ...detected.frame,
-        timestamp: logicalMs,
+        timestamp: now,
       };
-      const smoothed = this.smoother.filter(rawFrame, logicalMs / 1000);
+      const smoothed = this.smoother.filter(rawFrame, now / 1000);
       this.fps.tick(now, this.poseEngine.lastLatencyMs);
-      this.ingestFrame(smoothed, logicalMs, {
+      this.ingestFrame(smoothed, now, {
         peopleCount: detected.peopleCount,
         brightness: detected.brightness,
       });

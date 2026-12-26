@@ -5,6 +5,7 @@ export * from '../core/geometry';
 export { OneEuroFilter, PoseSmoother } from '../core/smoothing';
 export { FpsTracker } from '../core/fps';
 export { MotionRecorder, extractRepStrip, parseLandmarkClip } from '../core/recorder';
+export { planVideoSampleTimes, planAdaptiveRemaining } from '../core/videoPacing';
 export { PoseEngine, type ModelQuality, type DetectionResult } from '../core/poseEngine';
 export { openCamera, stopCamera, mapCameraError } from '../core/camera';
 

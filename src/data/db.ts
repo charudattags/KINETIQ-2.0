@@ -70,7 +70,8 @@ const DB_VERSION = 2;
 const LS_KEY = 'marey.storage.v1';
 
 let dbPromise: Promise<IDBPDatabase<MareyDB>> | null = null;
-let fallbackMode = false;
+let dbRetryAfter = 0;
+const DB_RETRY_COOLDOWN_MS = 5000;
 let lastStorageError: EngineError | null = null;
 const storageListeners = new Set<(err: EngineError | null) => void>();
 
@@ -161,14 +162,16 @@ export async function withDb<T>(
   run: (database: IDBPDatabase<MareyDB>) => Promise<T>,
   fallback: () => T,
 ): Promise<T> {
-  if (fallbackMode) return fallback();
+  if (Date.now() < dbRetryAfter) return fallback();
   try {
     const database = await db();
     const res = await run(database);
+    dbRetryAfter = 0;
     notifyStorageError(null);
     return res;
   } catch (err) {
-    fallbackMode = true;
+    dbPromise = null;
+    dbRetryAfter = Date.now() + DB_RETRY_COOLDOWN_MS;
     notifyStorageError(makeStorageError(err));
     return fallback();
   }

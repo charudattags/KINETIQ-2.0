@@ -9,9 +9,21 @@
       body {
         margin: 0;
         padding: 24px;
-        font-family: system-ui, sans-serif;
-        background: #0c0d0a;
-        color: #e8e3d6;
+        font-family: var(--font-body, sans-serif);
+        background: var(--ink);
+        color: var(--bone);
+      }
+      h1 {
+        font-family: var(--font-display, sans-serif);
+        text-transform: uppercase;
+        letter-spacing: -0.01em;
+        line-height: 0.9;
+        font-size: clamp(2rem, 6vw, 3.4rem);
+        margin: 0 0 12px;
+      }
+      p {
+        max-width: 60ch;
+        line-height: 1.6;
       }
       .row {
         display: flex;
@@ -22,22 +34,43 @@
       video {
         width: 480px;
         max-width: 100%;
-        background: #141612;
-        border: 1px solid rgba(232, 227, 214, 0.2);
+        background: var(--ink-plate);
+        border: 1px solid var(--rule-strong);
       }
       pre {
         margin: 0;
         padding: 12px;
-        background: #141612;
-        border: 1px solid rgba(232, 227, 214, 0.14);
+        background: var(--ink-plate);
+        border: 1px solid var(--rule);
         min-width: 280px;
+        font-family: var(--font-mono, monospace);
+        font-size: 0.8rem;
+      }
+      button {
+        font-family: inherit;
+        color: var(--bone);
+        background: transparent;
+        border: 1px solid var(--rule-strong);
+        min-height: 44px;
+        padding: 0 14px;
+        cursor: pointer;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 0.72rem;
+      }
+      button:hover {
+        border-color: var(--bone);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--signal);
+        outline-offset: 3px;
       }
     </style>
   </head>
   <body>
     <h1>MAREY SDK Embed</h1>
     <p>All video processing stays on-device. Exercise-support tool, not a replacement for a physiotherapist, especially after surgery. Stop if you feel pain.</p>
-    <div style="margin: 12px 0; display: flex; gap: 8px">
+    <div style="margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap">
       <button id="start" type="button">Start Camera (Squat)</button>
       <button id="sim" type="button">Run Synthetic Pose</button>
       <button id="stop" type="button">Stop</button>
@@ -48,6 +81,9 @@
     </div>
 
     <script type="module">
+      import '/src/styles/tokens.css';
+      import '@fontsource/hanken-grotesk/400.css';
+      import '@fontsource/jetbrains-mono/400.css';
       import { MareySession } from '/src/sdk/index.ts';
 
       const video = document.getElementById('video');

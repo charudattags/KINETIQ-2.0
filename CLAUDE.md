@@ -29,17 +29,17 @@ Stack: Vite + TypeScript (strict), `@mediapipe/tasks-vision`, GSAP, `idb`, Three
 
 ```
 /src
-  /sdk          index.ts (the ONLY public surface), events.ts, types.ts
-  /core         camera.ts, poseEngine.ts, smoothing.ts (One-Euro), fps.ts, recorder.ts, geometry.ts
-  /exercises    exerciseBase.ts, squat.ts, armRaise.ts, registry.ts
+  /sdk          index.ts (the ONLY public surface), events.ts, types.ts, session.ts, headless.ts, physio/, replay/, simulator/
+  /core         camera.ts, poseEngine.ts, smoothing.ts (One-Euro), fps.ts, recorder.ts, geometry.ts, videoPacing.ts
+  /exercises    exerciseBase.ts, squat.ts, armRaise.ts, kneeExtension.ts, lunge.ts, registry.ts
   /feedback     rules.ts, coach.ts, score.ts, voice.ts
   /data         db.ts, sessions.ts, stats.ts, backup.ts
-  /ui           router.ts, motion.ts, tier.ts, components/, gl/stage.ts
-  /screens      splash, home, select, calibration, workout, summary, progress, testlab, settings
-  /styles       tokens.css, global.css
-/public         models/, wasm/, reference/, fonts handled by @fontsource
+  /ui           router.ts, motion.ts, tier.ts, palette.ts, components/, gl/stage.ts, renderers/
+  /screens      splash, home, workout (incl. calibration), summary, replay, progress, physio, testlab, settings
+  /styles       tokens.css (single colour source), global.css
+/public         models/, wasm/, reference/, fonts/ (self-hosted display face)
 /tests          unit + fixtures (recorded landmark JSON)
-/scripts        slop-grep.mjs, copy-mediapipe.mjs
+/scripts        slop-grep.mjs, copy-mediapipe.mjs, smoke.mjs
 /examples       embed.html
 ```
 
@@ -51,7 +51,7 @@ Two loops, always separate: the **pose loop** (`requestVideoFrameCallback`, fall
 
 1. Read this file and the current layer file fully before writing code.
 2. Plan in a short list. Build in small steps. Run the app and the tests as you go.
-3. Run `npm run audit` (slop-grep + Impeccable + typecheck + tests) before declaring done.
+3. Run `npm run verify` (slop-grep + typecheck + tests + Playwright smoke) before declaring done.
 4. Do NOT start the next layer. At the end of a layer, STOP and output the **handoff report**:
    - **WORKS** (what you verified, with the commands/screens you used)
    - **FRAGILE** (what could break, with reasons)

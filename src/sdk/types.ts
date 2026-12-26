@@ -262,7 +262,12 @@ export interface CalibrationState {
 
 export type SourceMode = 'camera' | 'simulated' | 'clip' | 'video';
 export type FramingState = 'ok' | 'step-back' | 'no-pose';
-export type SessionStatus = 'idle' | 'starting' | 'calibrating' | 'ready' | 'error';
+export type SessionStatus = 'idle' | 'starting' | 'calibrating' | 'ready' | 'analyzing' | 'error';
+
+export interface VideoAnalysisState {
+  done: number;
+  total: number;
+}
 
 export interface LiveTelemetry {
   fps: number;
@@ -304,6 +309,7 @@ export interface LiveSnapshot {
   calibration: CalibrationState;
   depthTarget: number;
   repProgress: number;
+  videoAnalysis: VideoAnalysisState | null;
   lastRep: RepResult | null;
   bestScore: number;
 }

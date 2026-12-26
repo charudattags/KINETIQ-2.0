@@ -64,6 +64,7 @@ export function useLiveSession(opts: LiveSessionOptions) {
     session.setRehab(optsRef.current.rehab);
     session.setGhost(optsRef.current.ghost);
     session.setMotionTier(optsRef.current.motionTier, false);
+    void session.setModelQuality(optsRef.current.modelQuality);
 
     session.events.on('snapshot', setSnapshot);
     session.events.on('rep', (capture) => captureRef.current(capture));
@@ -84,7 +85,7 @@ export function useLiveSession(opts: LiveSessionOptions) {
       const renderer = rendererRef.current;
       if (!session || !renderer) return;
       const snap = session.getSnapshot();
-      if (snap.status !== 'calibrating' && snap.status !== 'ready') {
+      if (snap.status !== 'calibrating' && snap.status !== 'ready' && snap.status !== 'analyzing') {
         renderer.clear();
         return;
       }

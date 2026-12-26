@@ -206,12 +206,12 @@ function progressAnswer(ctx: SessionContext): PhysioAnswer {
   const accuracy = Math.round(ctx.weeklyAccuracy);
   const trend =
     accuracy >= 85
-      ? 'Your form accuracy is in a good band — progress load or range next, not volume.'
+      ? 'Your form accuracy is in a good band. Progress load or range next, not volume.'
       : accuracy >= 70
         ? 'You are in the consolidation band. Keep the load steady and reduce the dominant fault before adding volume.'
         : 'Accuracy is the priority right now. Shorten the range, slow the tempo, and aim for clean reps over more reps.';
   const faultLine = ctx.dominantFault
-    ? `The fault to attack next is **${ctx.dominantFault.replace(/_/g, ' ').toLowerCase()}** — it accounts for most of your fault count.`
+    ? `The fault to attack next is **${ctx.dominantFault.replace(/_/g, ' ').toLowerCase()}**, which accounts for most of your fault count.`
     : 'No dominant fault in the current session.';
   return {
     text: `**Your week at a glance**
@@ -245,7 +245,7 @@ ${DISCLAIMER}`,
     ? rep.faults
         .map(
           (f) =>
-            `- **${f.code.replace(/_/g, ' ').toLowerCase()}** — measured ${formatMeasured(f.measured, f.unit)}, target ${formatMeasured(f.target, f.unit)}. ${f.cue}.`,
+            `- **${f.code.replace(/_/g, ' ').toLowerCase()}**: measured ${formatMeasured(f.measured, f.unit)}, target ${formatMeasured(f.target, f.unit)}. ${f.cue}.`,
         )
         .join('\n')
     : '- No faults detected. This rep is clean; use it as your reference rep.';
@@ -280,7 +280,7 @@ I can help with exercise mechanics, rehab progression, and the faults this studi
 ${ctxLine(ctx)}
 
 **Your next best action**
-${ctx.dominantFault ? `Work on ${ctx.dominantFault.replace(/_/g, ' ').toLowerCase()} — it is your dominant fault this session.` : 'Record a set so I can ground the next answer in your own data.'}
+${ctx.dominantFault ? `Work on ${ctx.dominantFault.replace(/_/g, ' ').toLowerCase()}, the fault showing most in this session.` : 'Record a set so I can ground the next answer in your own data.'}
 
 ${DISCLAIMER}`,
     redFlag: false,
@@ -376,6 +376,9 @@ export class PhysioAgent {
     this.abort = new AbortController();
     try {
       const base = this.settings.baseUrl.replace(/\/+$/, '');
+      if (!/^https?:\/\//i.test(base)) {
+        throw new Error('Base URL must start with http:// or https://');
+      }
       const response = await fetch(`${base}/chat/completions`, {
         method: 'POST',
         headers: {

@@ -17,7 +17,7 @@ export const FAULT_KNOWLEDGE: Record<FaultCode, FaultKnowledge> = {
     area: 'Knee / hip',
     headline: 'Depth is limited before the target range',
     biomechanics:
-      'Shallow depth usually comes from one of three restraints: calf and ankle dorsiflexion stiffness, a hip joint that cannot flex past the current range, or a confidence strategy where the nervous system stops the descent early. Quadriceps and gluteal strength in the deep range also matter — if the bottom position has never been loaded, the body will not go there.',
+      'Shallow depth usually comes from one of three restraints: calf and ankle dorsiflexion stiffness, a hip joint that cannot flex past the current range, or a confidence strategy where the nervous system stops the descent early. Quadriceps and gluteal strength in the deep range also matter: if the bottom position has never been loaded, the body will not go there.',
     risk:
       'Repeated partial range squats under-prepare the patellofemoral joint and the gluteals for real-world loading, and they can slow return of full knee flexion after surgery or immobilisation.',
     drills: [
@@ -26,7 +26,7 @@ export const FAULT_KNOWLEDGE: Record<FaultCode, FaultKnowledge> = {
       'Tempo 3-1-1 squat: three seconds down, one second pause, one second up.',
     ],
     postOp:
-      'Respect the surgical flexion cap — usually 90° after meniscus repair for the first weeks, and per your surgeon after TKR. Use a chair, slide both feet, and stop at the first firm end-feel rather than pain.',
+      'Respect the surgical flexion cap, usually 90° after meniscus repair for the first weeks, and per your surgeon after TKR. Use a chair, slide both feet, and stop at the first firm end-feel rather than pain.',
     keywords: ['shallow', 'depth', 'not deep', 'low enough', 'depth squat', 'deep squat', 'cant go deep'],
   },
   TORSO_COLLAPSE: {
@@ -187,7 +187,7 @@ export const FAULT_KNOWLEDGE: Record<FaultCode, FaultKnowledge> = {
     area: 'Hip / knee',
     headline: 'The hip substitutes for the knee',
     biomechanics:
-      'When the quadriceps cannot finish extension, the hip flexors and trunk take over — the thigh lifts off the seat or the pelvis rotates. It is a classic substitution after knee surgery and with quadriceps inhibition.',
+      'When the quadriceps cannot finish extension, the hip flexors and trunk take over: the thigh lifts off the seat or the pelvis rotates. It is a classic substitution after knee surgery and with quadriceps inhibition.',
     risk:
       'The knee never reaches the range it needs, and the extra hip flexor work can cause anterior hip or groin irritation.',
     drills: [
@@ -294,7 +294,7 @@ export const TOPICS: Topic[] = [
     points: [
       'Extension first: a knee that will not straighten limits everything.',
       'Flexion gains respond to frequent short sessions, not one long push.',
-      'Swelling is the throttle — elevate and ice after each session.',
+      'Swelling is the throttle: elevate and ice after each session.',
       'Strength returns slowly; expect 6–12 months for full capacity.',
     ],
     drills: [
@@ -303,7 +303,7 @@ export const TOPICS: Topic[] = [
       'Sit-to-stand from a high chair with even weight.',
     ],
     caution:
-      'Report calf swelling, chest pain or shortness of breath urgently — these can be signs of a clot. Follow your surgeon\'s flexion and weight-bearing limits.',
+      'Report calf swelling, chest pain or shortness of breath urgently. These can be signs of a clot. Follow your surgeon\'s flexion and weight-bearing limits.',
     keywords: ['tkr', 'knee replacement', 'total knee', 'prosthesis', 'implant', 'knee surgery'],
   },
   {
@@ -335,7 +335,7 @@ export const TOPICS: Topic[] = [
       'Painful arc between 60° and 120° is common in tendinopathy.',
       'Isometrics can reduce pain temporarily before loading.',
       'Scapular upward rotation must be trained alongside the cuff.',
-      'Repair protocols limit active range early — follow your surgeon.',
+      'Repair protocols limit active range early; follow your surgeon.',
     ],
     drills: [
       'Isometric external rotation at the side, 5 × 30 seconds.',
@@ -438,7 +438,7 @@ export const TOPICS: Topic[] = [
       'Slow eccentric or heavy slow resistance twice a week.',
       'Monitor next-morning stiffness as the dosing guide.',
     ],
-    caution: 'A sudden pop with weakness is not a tendon loading problem — get it assessed.',
+    caution: 'A sudden pop with weakness is not a tendon loading problem. Get it assessed.',
     keywords: ['tendon', 'tendinopathy', 'tendinitis', 'achilles', 'patellar tendon'],
   },
   {

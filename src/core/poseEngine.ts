@@ -7,7 +7,6 @@ export interface DetectionResult {
   frame: PoseFrame | null;
   peopleCount: number;
   brightness: number | null;
-  dropped?: boolean;
 }
 
 function toLandmark(p: { x: number; y: number; z: number; visibility?: number }): Landmark {
@@ -47,7 +46,6 @@ export class PoseEngine {
   private landmarker: PoseLandmarkerType | null = null;
   private lastVideoTime = -1;
   private initPromise: Promise<void> | null = null;
-  private inferring = false;
   private lastLumaAt = 0;
   private lastBrightness: number | null = null;
   private lumaCanvas: { canvas: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } | null = null;
@@ -139,9 +137,6 @@ export class PoseEngine {
     if (!this.landmarker || video.readyState < 2) {
       return { frame: null, peopleCount: 0, brightness: this.lastBrightness };
     }
-    if (this.inferring) {
-      return { frame: null, peopleCount: 0, brightness: this.lastBrightness, dropped: true };
-    }
     if (video.currentTime === this.lastVideoTime) {
       return { frame: null, peopleCount: 0, brightness: this.lastBrightness };
     }
@@ -152,37 +147,31 @@ export class PoseEngine {
       this.lastBrightness = sampleVideoLuma(video, this.lumaCanvas);
     }
 
-    this.inferring = true;
-    try {
-      const started = performance.now();
-      const result = this.landmarker.detectForVideo(video, timestampMs);
-      this.lastLatencyMs = performance.now() - started;
+    const started = performance.now();
+    const result = this.landmarker.detectForVideo(video, timestampMs);
+    this.lastLatencyMs = performance.now() - started;
 
-      const peopleCount = result.landmarks?.length ?? 0;
-      const image = result.landmarks?.[0];
-      const world = result.worldLandmarks?.[0];
-      if (!image || image.length < 33) {
-        return { frame: null, peopleCount, brightness: this.lastBrightness };
-      }
-
-      return {
-        frame: {
-          timestamp: timestampMs,
-          landmarks: image.map(toLandmark),
-          world: (world && world.length >= 33 ? world : image).map(toLandmark),
-        },
-        peopleCount,
-        brightness: this.lastBrightness,
-      };
-    } finally {
-      this.inferring = false;
+    const peopleCount = result.landmarks?.length ?? 0;
+    const image = result.landmarks?.[0];
+    const world = result.worldLandmarks?.[0];
+    if (!image || image.length < 33) {
+      return { frame: null, peopleCount, brightness: this.lastBrightness };
     }
+
+    return {
+      frame: {
+        timestamp: timestampMs,
+        landmarks: image.map(toLandmark),
+        world: (world && world.length >= 33 ? world : image).map(toLandmark),
+      },
+      peopleCount,
+      brightness: this.lastBrightness,
+    };
   }
 
   dispose(): void {
     this.landmarker?.close();
     this.landmarker = null;
     this.ready = false;
-    this.inferring = false;
   }
 }

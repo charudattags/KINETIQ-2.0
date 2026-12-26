@@ -13,8 +13,9 @@ import {
   type UserProfile,
 } from '../sdk';
 import { computeReplayCamera, GhostReplayRenderer, type ReplayMode } from '../ui/renderers/ghostReplayRenderer';
-import type { Palette } from '../ui/renderers/skeletonRenderer';
+import type { Palette } from '../ui/palette';
 import { MarkArrow, MarkCross } from '../ui/components/Marks';
+import { RollText } from '../ui/components/RollText';
 
 const METRIC_FOR_FAULT: Record<string, { key: string; mode: 'max' | 'min' }> = {
   SHALLOW_DEPTH: { key: 'knee', mode: 'min' },
@@ -162,7 +163,7 @@ export function ReplayScreen({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !capture || !plan || frames.length < 2) return;
-    const renderer = new GhostReplayRenderer(canvas);
+    const renderer = new GhostReplayRenderer(canvas, palette);
     let raf = 0;
     let last = performance.now();
     let uiLast = 0;
@@ -231,19 +232,19 @@ export function ReplayScreen({
     return (
       <section className="plate-page">
         <span className="eyebrow">Corrective ghost inspection</span>
-        <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-2)' }}>
+        <h1 className="display u-text-title u-mt-2">
           No captured plate selected
         </h1>
-        <p className="measure ash" style={{ marginTop: 'var(--sp-3)', marginBottom: 'var(--sp-5)' }}>
+        <p className="measure ash u-mt-3 u-mb-5">
           Complete a live repetition to inspect your joint trajectory beside a corrected reference built from your limb lengths, or load a synthetic fault demonstration below.
         </p>
-        <div className="exercise-list" style={{ maxWidth: 640 }}>
+        <div className="exercise-list u-max-w-640px">
           {DEMOS.map((d, i) => (
             <button key={d.title} type="button" className="exercise-row" onClick={() => onDemo(d.fault)}>
               <span className="numeral ash">{String(i + 1).padStart(2, '0')}</span>
               <span>
-                <strong style={{ display: 'block', fontWeight: 500 }}>{d.title}</strong>
-                <span className="ash" style={{ fontSize: 'var(--text-sm)' }}>
+                <strong className="u-block u-fw-500">{d.title}</strong>
+                <span className="ash u-text-sm">
                   {d.copy}
                 </span>
               </span>
@@ -262,36 +263,27 @@ export function ReplayScreen({
       <div className="asymmetric-grid">
         <div>
           <span className="eyebrow">Corrective trajectory replay</span>
-          <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-2)' }}>
+          <h1 className="display u-text-title u-mt-2">
             {summary.title}
           </h1>
-          <p className="ash" style={{ marginTop: 'var(--sp-2)' }}>
+          <p className="ash u-mt-2">
             {meta.name} · Rep {capture.result.index} · ROM <span className="numeral">{Math.round(capture.result.romDeg)}°</span>
           </p>
 
           <div
-            style={{
-              marginTop: 'var(--sp-4)',
-              border: '1px solid var(--rule)',
-              height: 'min(52vh, 460px)',
-              position: 'relative',
-              backgroundColor: 'var(--ink-plate)',
-            }}
-          >
-            <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
+            
+           className="u-mt-4 u-border-rule u-h-replay u-relative u-bg-ink-plate">
+            <canvas
+              ref={canvasRef}
+              
+              role="img"
+              aria-label="Corrective trajectory replay: recorded joint path beside the corrected reference"
+             className="u-w-full u-h-full u-block"/>
           </div>
 
           <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 'var(--sp-3)',
-              flexWrap: 'wrap',
-              marginTop: 'var(--sp-3)',
-              paddingTop: 'var(--sp-3)',
-              borderTop: '1px solid var(--rule)',
-            }}
-          >
+            
+           className="u-flex u-items-center u-gap-3 u-wrap u-mt-3 u-pt-3 u-border-top">
             <button type="button" className="btn-outline" onClick={() => setPlaying((p) => !p)}>
               {playing ? 'Pause' : 'Play'}
             </button>
@@ -303,9 +295,9 @@ export function ReplayScreen({
               value={playhead}
               onChange={(e) => seek(Number(e.target.value))}
               aria-label="Replay timeline"
-              style={{ flex: 1, minWidth: 160 }}
+              className="u-flex-1 u-min-w-160px"
             />
-            <span className="numeral ash" style={{ fontSize: 'var(--text-sm)' }}>
+            <span className="numeral ash u-text-sm">
               {playhead.toFixed(2)}s / {duration.toFixed(2)}s
             </span>
             {[0.25, 0.5, 1].map((s) => (
@@ -321,10 +313,10 @@ export function ReplayScreen({
           </div>
         </div>
 
-        <aside style={{ display: 'grid', gap: 'var(--sp-5)' }}>
+        <aside className="u-grid u-gap-5">
           <div className="hairline-block">
             <span className="eyebrow">Display mode</span>
-            <div style={{ display: 'flex', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-flex u-gap-2 u-mt-3">
               <button
                 type="button"
                 className={`btn-outline ${mode === 'focus' ? 'is-active' : ''}`}
@@ -344,7 +336,7 @@ export function ReplayScreen({
 
           <div className="hairline-block">
             <span className="eyebrow">Measured delta</span>
-            <div style={{ display: 'grid', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-grid u-gap-2 u-mt-3">
               {summary.lines.map((line) => (
                 <div key={line.label} className="hud-metric-line">
                   <span className="ash">{line.label}</span>
@@ -359,16 +351,16 @@ export function ReplayScreen({
           {markers.length > 0 && (
             <div className="hairline-block">
               <span className="eyebrow">Fault markers</span>
-              <div style={{ display: 'grid', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+              <div className="u-grid u-gap-2 u-mt-3">
                 {markers.map((m) => (
                   <button
                     key={m.code}
                     type="button"
-                    className="btn-outline"
-                    style={{ justifyContent: 'space-between' }}
+                    className="btn-outline u-justify-space-between"
+                    
                     onClick={() => seek(m.timeSec)}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <span className="u-inline-flex u-items-center u-gap-6px">
                       <MarkCross size={14} /> {m.label}
                     </span>
                     <span className="numeral">{m.timeSec.toFixed(2)}s</span>
@@ -378,9 +370,9 @@ export function ReplayScreen({
             </div>
           )}
 
-          <div className="hairline-block" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
+          <div className="hairline-block u-flex u-wrap u-gap-3">
             <button type="button" className="btn-primary" onClick={onPractice}>
-              Mirror practice live <MarkArrow size={15} />
+              <RollText text="Mirror practice live" /> <MarkArrow size={15} />
             </button>
             <button
               type="button"
@@ -398,13 +390,13 @@ export function ReplayScreen({
           {captures.length > 0 && (
             <div className="hairline-block">
               <span className="eyebrow">Captured plates</span>
-              <div style={{ display: 'grid', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+              <div className="u-grid u-gap-2 u-mt-3">
                 {captures.slice(0, 6).map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    className={`btn-outline ${item.id === capture.id ? 'is-active' : ''}`}
-                    style={{ justifyContent: 'space-between' }}
+                    className={`btn-outline ${item.id === capture.id ? 'is-active' : ''} u-justify-space-between`}
+                    
                     onClick={() => onSelect(item)}
                   >
                     <span className="numeral">R{String(item.result.index).padStart(2, '0')}</span>

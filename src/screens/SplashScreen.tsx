@@ -3,6 +3,7 @@ import { makeDemoCapture, type CapturedRep, type MotionTier } from '../sdk';
 import { mountMareyStage } from '../ui/gl/stage';
 import { runSplashReveal } from '../ui/motion';
 import { MarkArrow } from '../ui/components/Marks';
+import { RollText } from '../ui/components/RollText';
 
 interface SplashScreenProps {
   tier: MotionTier;
@@ -21,6 +22,7 @@ export function SplashScreen({
 }: SplashScreenProps) {
   const rootRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const usingReference = !latestCapture?.frames?.length;
 
   useEffect(() => {
     const el = rootRef.current;
@@ -78,25 +80,36 @@ export function SplashScreen({
           MAREY
         </h1>
 
-        <p className="editorial measure" style={{ fontSize: 'var(--text-lead)' }} data-splash-meta data-reveal>
+        <p className="editorial measure u-text-lead"  data-splash-meta data-reveal>
           The body as a measured instrument. Camera frames become joint geometry, repetition plates, and plain-spoken form cues on this device.
         </p>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-4)', alignItems: 'center' }} data-splash-meta data-reveal>
+        <div  data-splash-meta data-reveal className="u-flex u-wrap u-gap-4 u-items-center">
           <button type="button" className="btn-primary" onClick={onEnter}>
-            Enter studio <MarkArrow size={16} />
+            <RollText text="Enter studio" /> <MarkArrow size={16} />
           </button>
           <button type="button" className="btn-secondary" onClick={onQuickMeasure}>
             Skip to measurement
           </button>
         </div>
 
-        <p className="ash" style={{ fontSize: 'var(--text-sm)', marginTop: 'var(--sp-2)' }} data-splash-meta data-reveal>
+        <p className="ash u-text-sm u-mt-2"  data-splash-meta data-reveal>
           All video and 33-landmark inference remain inside your browser. No frames are uploaded.
         </p>
       </div>
 
-      <div ref={stageRef} className="splash-stage" aria-label="Three-dimensional chronophotography rig" />
+      <div
+        ref={stageRef}
+        className="splash-stage"
+        role="img"
+        aria-label={
+          usingReference
+            ? 'Three-dimensional chronophotography reference rig using synthetic landmarks'
+            : 'Three-dimensional replay of your captured repetition'
+        }
+      >
+        {usingReference && <span className="splash-rig-note">Reference calibration rig (synthetic landmarks)</span>}
+      </div>
     </section>
   );
 }

@@ -91,7 +91,7 @@ export function FilmGateTransition({
     <div ref={gateRef} className="shutter-gate" aria-hidden>
       <div>
         <span className="eyebrow">Exposure plate</span>
-        <div className="display" style={{ fontSize: 'var(--text-title)', marginTop: 4 }}>
+        <div className="display u-text-title u-mt-4px">
           {label}
         </div>
       </div>

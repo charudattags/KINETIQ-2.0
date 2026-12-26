@@ -3,6 +3,17 @@
    Concept: Sports-science lab notebook + Muybridge/Marey chronophotography plates
    ============================================================================ */
 
+/* Self-hosted display face (preloaded in index.html) */
+@font-face {
+  font-family: 'Big Shoulders Display';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src:
+    url('/fonts/big-shoulders-display-latin-800-normal.woff2') format('woff2'),
+    url('/fonts/big-shoulders-display-latin-800-normal.woff') format('woff');
+}
+
 :root {
   /* Core Palette (strictly defined here — no ad-hoc hex colors) */
   --ink: #0C0D0A;
@@ -14,6 +25,7 @@
   --rule-strong: rgba(232, 227, 214, 0.30);
   --signal: #FF4D1F;
   --signal-dim: rgba(255, 77, 31, 0.16);
+  --hud-panel: rgba(12, 13, 10, 0.94);
 
   /* Typography */
   --font-display: 'Big Shoulders Display', sans-serif;

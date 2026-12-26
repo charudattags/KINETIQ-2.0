@@ -87,13 +87,13 @@ export function HoldStopButton({
       title="Press and hold 0.6s to end session"
     >
       <svg className="hold-stop-svg" viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="12" r="9" fill="none" stroke="rgba(232,227,214,0.22)" strokeWidth="1.5" />
+        <circle cx="12" cy="12" r="9" fill="none" className="hold-stop-track" strokeWidth="1.5" />
         <circle
           cx="12"
           cy="12"
           r="9"
           fill="none"
-          stroke="#FF4D1F"
+          className="hold-stop-progress"
           strokeWidth="2"
           strokeDasharray={CIRCUMFERENCE}
           strokeDashoffset={CIRCUMFERENCE * (1 - progress)}

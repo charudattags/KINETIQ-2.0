@@ -1,4 +1,5 @@
 import type { Landmark, RecordedFrame } from '../../sdk';
+import { tokenToHexNumber } from '../palette';
 
 const BONES: Array<[number, number]> = [
   [11, 12],
@@ -58,6 +59,10 @@ export async function mountMareyStage(opts: {
     return null;
   }
 
+  const boneColor = tokenToHexNumber('--bone');
+  const ashColor = tokenToHexNumber('--ash');
+  const signalColor = tokenToHexNumber('--signal');
+
   const width = Math.max(240, opts.container.clientWidth);
   const height = Math.max(240, opts.container.clientHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -79,7 +84,7 @@ export async function mountMareyStage(opts: {
 
   const arcGeo = new THREE.RingGeometry(0.88, 0.89, 64, 1, 0, Math.PI);
   const arcMat = new THREE.MeshBasicMaterial({
-    color: 0xe8e3d6,
+    color: boneColor,
     transparent: true,
     opacity: 0.18,
     side: THREE.DoubleSide,
@@ -89,7 +94,7 @@ export async function mountMareyStage(opts: {
   arc.position.y = -0.88;
   group.add(arc);
 
-  const gridHelper = new THREE.GridHelper(2.4, 12, 0x8c897f, 0x262620);
+  const gridHelper = new THREE.GridHelper(2.4, 12, ashColor, ashColor);
   gridHelper.position.y = -0.88;
   (gridHelper.material as import('three').Material).transparent = true;
   (gridHelper.material as import('three').Material).opacity = 0.28;
@@ -138,7 +143,7 @@ export async function mountMareyStage(opts: {
       const geo = buildSkeletonGeometry(f.world);
       const isLast = i === count - 1;
       const mat = new THREE.LineBasicMaterial({
-        color: f.faults.length && isLast ? 0xff4d1f : 0xe8e3d6,
+        color: f.faults.length && isLast ? signalColor : boneColor,
         transparent: true,
         opacity: isLast ? 0.92 : 0.14 + (i / count) * 0.18,
       });
@@ -179,7 +184,7 @@ export async function mountMareyStage(opts: {
         idx = (idx + 1) % activeFrames.length;
         const f = activeFrames[idx];
         if (!skeletonLines) {
-          const mat = new THREE.LineBasicMaterial({ color: 0xff4d1f, transparent: true, opacity: 0.95 });
+          const mat = new THREE.LineBasicMaterial({ color: signalColor, transparent: true, opacity: 0.95 });
           skeletonLines = new THREE.LineSegments(buildSkeletonGeometry(f.world), mat);
           group.add(skeletonLines);
         } else {

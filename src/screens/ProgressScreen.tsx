@@ -9,6 +9,8 @@ import {
 } from '../sdk';
 import { WeeklyChart } from '../ui/components/WeeklyChart';
 import { MarkArrow } from '../ui/components/Marks';
+import { RollText } from '../ui/components/RollText';
+import { plural } from '../ui/format';
 
 export function ProgressScreen({
   profile,
@@ -44,25 +46,25 @@ export function ProgressScreen({
 
   return (
     <section className="plate-page">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 'var(--sp-4)', marginBottom: 'var(--sp-6)' }}>
+      <div className="u-flex u-justify-space-between u-items-flex-end u-wrap u-gap-4 u-mb-6">
         <div>
           <span className="eyebrow">04 · Measurement log</span>
-          <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-1)' }}>
+          <h1 className="display u-text-title u-mt-1">
             {profile.name}
           </h1>
-          <p className="ash" style={{ fontSize: 'var(--text-sm)' }}>
+          <p className="ash u-text-sm">
             {profile.tag} · {profile.note}
           </p>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)', alignItems: 'center' }}>
+        <div className="u-flex u-wrap u-gap-3 u-items-center">
           <button type="button" className="btn-outline" onClick={() => onExport('json')}>
             Export JSON
           </button>
           <button type="button" className="btn-outline" onClick={() => onExport('csv')}>
             Export CSV
           </button>
-          <label className="btn-secondary" style={{ cursor: 'pointer' }}>
+          <label className="btn-secondary u-cursor-pointer">
             Restore JSON
             <input
               type="file"
@@ -74,7 +76,7 @@ export function ProgressScreen({
                 void file
                   .text()
                   .then((raw) => onImportBackup(raw))
-                  .then((r) => setImportNotice(`Restored ${r.profiles} profiles, ${r.sessions} sessions.`))
+                  .then((r) => setImportNotice(`Restored ${plural(r.profiles, 'profile')}, ${plural(r.sessions, 'session')}.`))
                   .catch((err) => setImportNotice(err instanceof Error ? err.message : 'Invalid backup JSON.'));
               }}
             />
@@ -86,83 +88,81 @@ export function ProgressScreen({
       </div>
 
       {importNotice && (
-        <div className="alert-strip" style={{ marginBottom: 'var(--sp-4)' }}>
+        <div className="alert-strip u-mb-4">
           <span>{importNotice}</span>
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 'var(--sp-4)', padding: 'var(--sp-4) 0', borderTop: '1px solid var(--rule)', borderBottom: '1px solid var(--rule)', marginBottom: 'var(--sp-6)' }}>
-        <div>
-          <span className="eyebrow">Weekly accuracy</span>
-          <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-            {weekly.accuracy}%
-          </div>
-          <span className="ash numeral" style={{ fontSize: 'var(--text-sm)' }}>
-            {weekly.deltaAccuracy >= 0 ? '+' : ''}
-            {weekly.deltaAccuracy} pts vs prior week
+      <section className="ledger progress-ledger" aria-label="Seven day summary">
+        <div className="ledger-row">
+          <span className="ledger-key">Weekly accuracy</span>
+          <span className="ledger-val">
+            <span className="numeral ledger-num">{weekly.accuracy}%</span>
+            <span className="ash ledger-note">
+              {weekly.deltaAccuracy >= 0 ? '+' : ''}
+              {weekly.deltaAccuracy} pts vs prior week
+            </span>
           </span>
         </div>
-        <div>
-          <span className="eyebrow">Clean reps</span>
-          <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-            {weekly.cleanReps}/{weekly.totalReps}
-          </div>
-          <span className="ash numeral" style={{ fontSize: 'var(--text-sm)' }}>
-            {weekly.sessions} sessions
+        <div className="ledger-row">
+          <span className="ledger-key">Clean reps</span>
+          <span className="ledger-val">
+            <span className="numeral ledger-num">
+              {weekly.cleanReps}/{weekly.totalReps}
+            </span>
+            <span className="ash ledger-note">{plural(weekly.sessions, 'session')}</span>
           </span>
         </div>
-        <div>
-          <span className="eyebrow">
-            Range gained {weekly.primaryExercise ? `· ${EXERCISE_BY_ID[weekly.primaryExercise].short}` : ''}
+        <div className="ledger-row">
+          <span className="ledger-key">
+            Range gained{weekly.primaryExercise ? ` · ${EXERCISE_BY_ID[weekly.primaryExercise].short}` : ''}
           </span>
-          <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-            {weekly.romGain >= 0 ? '+' : ''}
-            {weekly.romGain}°
-          </div>
-          <span className="ash numeral" style={{ fontSize: 'var(--text-sm)' }}>
-            Avg ROM {weekly.rom}°{weekly.byExercise.length > 1 ? ` · ${weekly.byExercise.length} movements` : ''}
-          </span>
-        </div>
-        <div>
-          <span className="eyebrow">Streak</span>
-          <div className="display numeral" style={{ fontSize: 'var(--text-title)' }}>
-            {weekly.streak}d
-          </div>
-          <span className="ash numeral" style={{ fontSize: 'var(--text-sm)' }}>
-            Best rep {weekly.bestScore}/100
+          <span className="ledger-val">
+            <span className="numeral ledger-num">
+              {weekly.romGain >= 0 ? '+' : ''}
+              {weekly.romGain}°
+            </span>
+            <span className="ash ledger-note">
+              Avg ROM {weekly.rom}°
+              {weekly.byExercise.length > 1 ? ` · ${weekly.byExercise.length} movements` : ''}
+            </span>
           </span>
         </div>
-      </div>
+        <div className="ledger-row">
+          <span className="ledger-key">Streak</span>
+          <span className="ledger-val">
+            <span className="numeral ledger-num">{weekly.streak}d</span>
+            <span className="ash ledger-note">Best rep {weekly.bestScore}/100</span>
+          </span>
+        </div>
+      </section>
 
-      <section style={{ marginBottom: 'var(--sp-6)' }}>
+      <section className="u-mb-6">
         <span className="eyebrow">Seven-day trend</span>
-        <div style={{ marginTop: 'var(--sp-3)' }}>
+        <div className="progress-chart">
           <WeeklyChart days={weekly.days} />
         </div>
       </section>
 
-      <div className="asymmetric-grid" style={{ marginBottom: 'var(--sp-6)' }}>
+      <div className="asymmetric-grid u-mb-6">
         <section className="hairline-block">
           <span className="eyebrow">Fault frequency (7d)</span>
           {weekly.faultTotals.length === 0 ? (
-            <p className="ash" style={{ marginTop: 'var(--sp-3)', fontSize: 'var(--text-sm)' }}>
+            <p className="ash u-mt-3 u-text-sm">
               No faults recorded this week.
             </p>
           ) : (
-            <div style={{ display: 'grid', gap: 'var(--sp-3)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-grid u-gap-3 u-mt-3">
               {weekly.faultTotals.map((f) => (
-                <div key={f.code} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 40px', gap: 'var(--sp-3)', alignItems: 'center', fontSize: 'var(--text-sm)' }}>
+                <div key={f.code} className="u-grid u-grid-fault u-gap-3 u-items-center u-text-sm">
                   <span>{faultLabel(f.code)}</span>
-                  <div style={{ height: 4, backgroundColor: 'var(--rule)' }}>
+                  <div className="u-h-4px u-bg-rule">
                     <div
-                      style={{
-                        height: '100%',
-                        width: `${Math.max(4, (f.count / maxFault) * 100)}%`,
-                        backgroundColor: 'var(--signal)',
-                      }}
+                      className="u-h-full u-bg-signal"
+                      style={{ width: `${Math.max(4, (f.count / maxFault) * 100)}%` }}
                     />
                   </div>
-                  <span className="numeral" style={{ textAlign: 'right' }}>
+                  <span className="numeral u-text-right">
                     {f.count}
                   </span>
                 </div>
@@ -172,7 +172,7 @@ export function ProgressScreen({
         </section>
 
         <section className="hairline-block">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="u-flex u-justify-space-between u-items-center">
             <span className="eyebrow">Tester cohort ({cohort.length})</span>
             <button type="button" className="btn-secondary" onClick={() => setShowAdd((v) => !v)}>
               {showAdd ? 'Cancel' : 'Add tester'}
@@ -180,7 +180,7 @@ export function ProgressScreen({
           </div>
           {showAdd && (
             <form
-              style={{ display: 'flex', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}
+              
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!newTester.trim()) return;
@@ -188,7 +188,7 @@ export function ProgressScreen({
                 setNewTester('');
                 setShowAdd(false);
               }}
-            >
+             className="u-flex u-gap-2 u-mt-3">
               <input
                 className="field-input"
                 value={newTester}
@@ -197,22 +197,22 @@ export function ProgressScreen({
                 aria-label="New tester name"
               />
               <button type="submit" className="btn-primary" disabled={!newTester.trim()}>
-                Add
+                <RollText text="Add" />
               </button>
             </form>
           )}
-          <div style={{ display: 'grid', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+          <div className="u-grid u-gap-2 u-mt-3">
             {cohort.map((row) => (
               <button
                 key={row.profile.id}
                 type="button"
-                className={`btn-outline ${row.profile.id === profile.id ? 'is-active' : ''}`}
-                style={{ justifyContent: 'space-between' }}
+                className={`btn-outline ${row.profile.id === profile.id ? 'is-active' : ''} u-justify-space-between`}
+                
                 onClick={() => onSelectProfile(row.profile.id)}
               >
                 <span>{row.profile.name}</span>
                 <span className="numeral ash">
-                  {row.sessions} sets · {row.accuracy}%
+                  {plural(row.sessions, 'set')} · {row.accuracy}%
                 </span>
               </button>
             ))}
@@ -221,12 +221,12 @@ export function ProgressScreen({
       </div>
 
       <section className="hairline-block">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--sp-3)' }}>
+        <div className="u-flex u-justify-space-between u-items-baseline u-mb-3">
           <h2 className="eyebrow">Recorded sessions ({ordered.length})</h2>
         </div>
 
         {ordered.length === 0 ? (
-          <p className="ash" style={{ fontSize: 'var(--text-sm)' }}>
+          <p className="ash u-text-sm">
             No sessions for {profile.name} yet. Run a set in Measure to log real rep plates.
           </p>
         ) : (
@@ -241,10 +241,9 @@ export function ProgressScreen({
               <span className="ash hide-sm">{s.dominantFault ? faultLabel(s.dominantFault) : 'Clean'}</span>
               <button
                 type="button"
-                className="btn-outline"
+                className="btn-outline u-justify-center u-min-w-44px"
                 aria-label="Inspect session plates"
                 onClick={() => onOpenSummary(s)}
-                style={{ justifyContent: 'center', minWidth: 44 }}
               >
                 <MarkArrow size={14} />
               </button>

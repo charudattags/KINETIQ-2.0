@@ -92,19 +92,17 @@ const config: AnalyzerConfig = {
     romTarget: RULES.squat.romTarget(rehab),
   }),
 
-  liveFaults: (m, _rehab, baseline) => {
+  liveFaults: (m) => {
     const faults = [];
-    const baseOffset = baseline && Number.isFinite(baseline.torso) ? Math.min(8, Math.max(0, baseline.torso - 8)) : 0;
-    const torsoMax = RULES.squat.torsoLeanMax + baseOffset;
-    if (Number.isFinite(m.torso) && m.torso > torsoMax) {
+    if (Number.isFinite(m.torso) && m.torso > RULES.squat.torsoLeanMax) {
       faults.push(
         fault(
           'TORSO_COLLAPSE',
           'high',
           'Keep your chest tall',
-          `Trunk leaned ${Math.round(m.torso)}° forward. Target: stay under 35°.`,
+          `Trunk leaned ${Math.round(m.torso)}° forward. Target: stay under ${RULES.squat.torsoLeanMax}°.`,
           m.torso,
-          35,
+          RULES.squat.torsoLeanMax,
           ['leftHip', 'rightHip'],
         ),
       );
@@ -115,9 +113,9 @@ const config: AnalyzerConfig = {
           'KNEE_VALGUS',
           'high',
           'Press knees out over toes',
-          `Knees tracking inward by ${(m.valgus * 100).toFixed(0)}% of hip width.`,
+          `Knees tracking inward by ${(m.valgus * 100).toFixed(0)}% of hip width. Target: ${(RULES.squat.valgusMax * 100).toFixed(0)}%.`,
           m.valgus,
-          0.08,
+          RULES.squat.valgusMax,
           ['leftKnee', 'rightKnee'],
           'ratio',
         ),
@@ -129,9 +127,9 @@ const config: AnalyzerConfig = {
           'ASYMMETRIC_SHIFT',
           'medium',
           'Weight evenly through both legs',
-          `Hip height differs by ${(m.asym * 100).toFixed(0)}% of shoulder width.`,
+          `Hip height differs by ${(m.asym * 100).toFixed(0)}% of shoulder width. Target: ${(RULES.squat.hipAsymMax * 100).toFixed(0)}%.`,
           m.asym,
-          0.03,
+          RULES.squat.hipAsymMax,
           ['leftHip', 'rightHip'],
           'ratio',
         ),
@@ -143,9 +141,9 @@ const config: AnalyzerConfig = {
           'KNEE_ASYMMETRY',
           'medium',
           'Bend both knees together',
-          `Left and right knee angles differ by ${Math.round(m.kneeAsym)}°.`,
+          `Left and right knee angles differ by ${Math.round(m.kneeAsym)}°. Target: ${RULES.squat.kneeAsymMax}°.`,
           m.kneeAsym,
-          12,
+          RULES.squat.kneeAsymMax,
           ['leftKnee', 'rightKnee'],
         ),
       );
@@ -153,10 +151,8 @@ const config: AnalyzerConfig = {
     return faults;
   },
 
-  evaluateRep: ({ peaks, minSignal, rehab, baseline }) => {
+  evaluateRep: ({ peaks, minSignal, rehab }) => {
     const faults = [];
-    const baseOffset = baseline && Number.isFinite(baseline.torso) ? Math.min(8, Math.max(0, baseline.torso - 8)) : 0;
-    const torsoMax = RULES.squat.torsoLeanMax + baseOffset;
     const depthTarget = RULES.squat.depthTarget(rehab);
     if (minSignal > depthTarget) {
       const shortBy = Math.round(minSignal - depthTarget);
@@ -164,7 +160,7 @@ const config: AnalyzerConfig = {
         fault(
           'SHALLOW_DEPTH',
           'medium',
-          `Go lower — drop hips ${shortBy}°`,
+          `Go lower, drop hips ${shortBy}°`,
           `Depth: ${Math.round(minSignal)}°. Target: ${depthTarget}° or below.`,
           minSignal,
           depthTarget,
@@ -173,15 +169,15 @@ const config: AnalyzerConfig = {
       );
     }
     const torso = peaks.torso?.max ?? 0;
-    if (torso > torsoMax) {
+    if (torso > RULES.squat.torsoLeanMax) {
       faults.push(
         fault(
           'TORSO_COLLAPSE',
           'high',
           'Keep your chest tall',
-          `Peak trunk lean: ${Math.round(torso)}°. Target: <= 35°.`,
+          `Peak trunk lean: ${Math.round(torso)}°. Target: <= ${RULES.squat.torsoLeanMax}°.`,
           torso,
-          35,
+          RULES.squat.torsoLeanMax,
           ['leftHip', 'rightHip'],
         ),
       );
@@ -193,9 +189,9 @@ const config: AnalyzerConfig = {
           'KNEE_VALGUS',
           'high',
           'Press knees out over toes',
-          `Peak inward knee travel: ${(valgus * 100).toFixed(0)}% of hip width. Target: <= 8%.`,
+          `Peak inward knee travel: ${(valgus * 100).toFixed(0)}% of hip width. Target: <= ${(RULES.squat.valgusMax * 100).toFixed(0)}%.`,
           valgus,
-          0.08,
+          RULES.squat.valgusMax,
           ['leftKnee', 'rightKnee'],
           'ratio',
         ),
@@ -208,9 +204,9 @@ const config: AnalyzerConfig = {
           'ASYMMETRIC_SHIFT',
           'medium',
           'Weight evenly through both legs',
-          `Hip height differed by ${(asym * 100).toFixed(0)}% of shoulder width at bottom.`,
+          `Hip height differed by ${(asym * 100).toFixed(0)}% of shoulder width at bottom. Target: <= ${(RULES.squat.hipAsymMax * 100).toFixed(0)}%.`,
           asym,
-          0.03,
+          RULES.squat.hipAsymMax,
           ['leftHip', 'rightHip'],
           'ratio',
         ),
@@ -223,9 +219,9 @@ const config: AnalyzerConfig = {
           'KNEE_ASYMMETRY',
           'medium',
           'Bend both knees together',
-          `Left and right knee angles differed by ${Math.round(kneeAsym)}° during the rep.`,
+          `Left and right knee angles differed by ${Math.round(kneeAsym)}° during the rep. Target: <= ${RULES.squat.kneeAsymMax}°.`,
           kneeAsym,
-          12,
+          RULES.squat.kneeAsymMax,
           ['leftKnee', 'rightKnee'],
         ),
       );

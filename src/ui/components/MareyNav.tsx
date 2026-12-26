@@ -27,13 +27,11 @@ export function MareyNav({ active, onSelect }: MareyNavProps) {
 
   useLayoutEffect(() => {
     updateIndicator();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   useEffect(() => {
     window.addEventListener('resize', updateIndicator);
     return () => window.removeEventListener('resize', updateIndicator);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   const onKeyDown = (e: React.KeyboardEvent, idx: number) => {

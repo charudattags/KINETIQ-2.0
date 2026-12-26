@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { MotionTier, PhysioAgent } from '../sdk';
 import type { SkeletonStyle } from '../ui/renderers/skeletonRenderer';
+import { RollText } from '../ui/components/RollText';
+import { plural } from '../ui/format';
 
 export interface StudioSettings {
   angles: boolean;
@@ -31,19 +33,27 @@ export function SettingsScreen({
   const [saved, setSaved] = useState(false);
   const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const baseUrlValid = (() => {
+    try {
+      const parsed = new URL(baseUrl.trim());
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  })();
 
   return (
     <section className="plate-page">
       <span className="eyebrow">06 · System configuration</span>
-      <h1 className="display" style={{ fontSize: 'var(--text-title)', marginTop: 'var(--sp-1)', marginBottom: 'var(--sp-5)' }}>
+      <h1 className="display u-text-title u-mt-1 u-mb-5">
         Setup &amp; Backup
       </h1>
 
       <div className="asymmetric-grid">
-        <div style={{ display: 'grid', gap: 'var(--sp-6)' }}>
+        <div className="u-grid u-gap-6">
           <section className="hairline-block">
             <span className="eyebrow">Pose model &amp; overlay</span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-flex u-wrap u-gap-2 u-mt-3">
               {(['full', 'lite'] as const).map((q) => (
                 <button
                   key={q}
@@ -56,7 +66,7 @@ export function SettingsScreen({
               ))}
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-flex u-wrap u-gap-2 u-mt-3">
               {(['clinical', 'precision', 'minimal'] as SkeletonStyle[]).map((style) => (
                 <button
                   key={style}
@@ -69,7 +79,7 @@ export function SettingsScreen({
               ))}
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', marginTop: 'var(--sp-4)', minHeight: 44 }}>
+            <label className="u-flex u-items-center u-gap-3 u-mt-4 u-min-h-44px">
               <input
                 type="checkbox"
                 checked={settings.angles}
@@ -78,7 +88,7 @@ export function SettingsScreen({
               <span>Show live protractor angle arcs</span>
             </label>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', minHeight: 44 }}>
+            <label className="u-flex u-items-center u-gap-3 u-min-h-44px">
               <input
                 type="checkbox"
                 checked={settings.autoCalibrate}
@@ -90,10 +100,10 @@ export function SettingsScreen({
 
           <section className="hairline-block">
             <span className="eyebrow">Motion tier</span>
-            <p className="ash" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>
+            <p className="ash u-mt-2 u-text-sm">
               Drops automatically below 24 FPS during live inference.
             </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)', marginTop: 'var(--sp-3)' }}>
+            <div className="u-flex u-wrap u-gap-2 u-mt-3">
               {(['cinematic', 'balanced', 'minimal'] as MotionTier[]).map((tier) => (
                 <button
                   key={tier}
@@ -109,8 +119,8 @@ export function SettingsScreen({
 
           <section className="hairline-block">
             <span className="eyebrow">Local IndexedDB data</span>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)', marginTop: 'var(--sp-3)' }}>
-              <label className="btn-outline" style={{ cursor: 'pointer' }}>
+            <div className="u-flex u-wrap u-gap-3 u-mt-3">
+              <label className="btn-outline u-cursor-pointer">
                 Import JSON backup
                 <input
                   type="file"
@@ -122,7 +132,7 @@ export function SettingsScreen({
                     void file
                       .text()
                       .then((raw) => onRestoreBackup(raw))
-                      .then((res) => setBackupStatus(`Restored ${res.profiles} profiles and ${res.sessions} sessions.`))
+                      .then((res) => setBackupStatus(`Restored ${plural(res.profiles, 'profile')} and ${plural(res.sessions, 'session')}.`))
                       .catch((err) => setBackupStatus(err instanceof Error ? err.message : 'Invalid backup JSON.'));
                   }}
                 />
@@ -133,7 +143,7 @@ export function SettingsScreen({
                   Clear all local data
                 </button>
               ) : (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)', alignItems: 'center' }}>
+                <div className="u-flex u-wrap u-gap-3 u-items-center">
                   <button
                     type="button"
                     className="btn-primary"
@@ -144,7 +154,7 @@ export function SettingsScreen({
                       });
                     }}
                   >
-                    Confirm wipe local data
+                    <RollText text="Confirm wipe local data" />
                   </button>
                   <button type="button" className="btn-secondary" onClick={() => setConfirmClear(false)}>
                     Cancel
@@ -152,46 +162,73 @@ export function SettingsScreen({
                 </div>
               )}
             </div>
-            {backupStatus && <p className="ash" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>{backupStatus}</p>}
+            {backupStatus && <p className="ash u-mt-2 u-text-sm">{backupStatus}</p>}
           </section>
         </div>
 
         <section className="hairline-block">
           <span className="eyebrow">Optional external coaching LLM</span>
-          <p className="ash" style={{ marginTop: 'var(--sp-2)', fontSize: 'var(--text-sm)' }}>
+          <p className="ash u-mt-2 u-text-sm">
             Leave API key blank to run the built-in offline clinical engine exclusively on-device.
           </p>
-          <div style={{ display: 'grid', gap: 'var(--sp-3)', marginTop: 'var(--sp-4)' }}>
+          <p className="ash u-mt-2 u-text-sm">
+            When enabled, your question and session summary (name, exercise, reps, angles, fault codes) are sent to
+            this endpoint. Video frames never leave this device. The key is stored locally in this browser.
+          </p>
+          <div className="u-grid u-gap-3 u-mt-4">
             <label>
               <span className="eyebrow">API key</span>
               <input
                 type="password"
                 className="field-input"
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                  setSaved(false);
+                }}
                 placeholder="sk-…"
                 autoComplete="off"
               />
             </label>
             <label>
               <span className="eyebrow">Base URL</span>
-              <input className="field-input" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+              <input
+                className="field-input"
+                value={baseUrl}
+                onChange={(e) => {
+                  setBaseUrl(e.target.value);
+                  setSaved(false);
+                }}
+              />
             </label>
             <label>
               <span className="eyebrow">Model</span>
-              <input className="field-input" value={model} onChange={(e) => setModel(e.target.value)} />
+              <input
+                className="field-input"
+                value={model}
+                onChange={(e) => {
+                  setModel(e.target.value);
+                  setSaved(false);
+                }}
+              />
             </label>
+            {!baseUrlValid && (
+              <p className="ash u-text-sm" role="alert">
+                Base URL must start with http:// or https://
+              </p>
+            )}
             <div>
               <button
                 type="button"
                 className="btn-primary"
+                disabled={!baseUrlValid || !model.trim()}
                 onClick={() => {
                   agent.saveLlm({ apiKey: apiKey.trim(), baseUrl: baseUrl.trim(), model: model.trim() });
                   setSaved(true);
                   onSaved();
                 }}
               >
-                {saved ? 'Saved locally' : 'Save LLM settings'}
+                <RollText text={saved ? 'Saved locally' : 'Save LLM settings'} />
               </button>
             </div>
           </div>
