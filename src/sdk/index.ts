@@ -1,4 +1,4 @@
-// MAREY SDK — Public Entry Point (the ONLY import surface for UI / external consumers)
+// KINETIQ SDK — Public Entry Point (the ONLY import surface for UI / external consumers)
 export * from './types';
 export * from './events';
 export * from '../core/geometry';
@@ -23,7 +23,7 @@ export {
 export { LiveCoach } from '../feedback/coach';
 export { VoiceCoach } from '../feedback/voice';
 
-export { MareySession, initialSnapshot, type RenderState, type MareyEvents } from './session';
+export { KinetiqSession, initialSnapshot, type RenderState, type KinetiqEvents } from './session';
 export { runClipHeadlessly, type HeadlessAssessmentReport } from './headless';
 
 export {
@@ -59,7 +59,7 @@ export {
   parseBackupJson,
   restoreBackup,
   toCsv,
-  type MareyBackup,
+  type KinetiqBackup,
 } from '../data/backup';
 
 export { PhysioAgent, suggestedChips, DISCLAIMER } from './physio/physioAgent';

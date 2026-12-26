@@ -37,8 +37,8 @@ export interface LlmSettings {
   model: string;
 }
 
-const STORAGE_KEY = 'marey.llm';
-const LEGACY_STORAGE_KEY = 'kinetiq.llm';
+const STORAGE_KEY = 'kinetiq.llm';
+const LEGACY_STORAGE_KEY = 'marey.llm';
 
 export const DEFAULT_LLM: LlmSettings = {
   apiKey: '',
@@ -289,7 +289,7 @@ ${DISCLAIMER}`,
   };
 }
 
-const SYSTEM_PROMPT = `You are MAREY's in-house physiotherapy assistant embedded in a computer-vision exercise studio.
+const SYSTEM_PROMPT = `You are KINETIQ's in-house physiotherapy assistant embedded in a computer-vision exercise studio.
 Rules:
 - You support, you never diagnose. Never claim to see the athlete.
 - If the athlete reports sharp pain, swelling, a pop, numbness, giving way, or post-surgical wound concerns, stop and tell them to contact their clinician immediately.

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   initialSnapshot,
-  MareySession,
+  KinetiqSession,
   type CapturedRep,
   type ExerciseId,
   type LandmarkClip,
@@ -30,7 +30,7 @@ export interface LiveSessionOptions {
 export function useLiveSession(opts: LiveSessionOptions) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sessionRef = useRef<MareySession | null>(null);
+  const sessionRef = useRef<KinetiqSession | null>(null);
   const rendererRef = useRef<SkeletonRenderer | null>(null);
   const renderRafRef = useRef(0);
 
@@ -48,14 +48,14 @@ export function useLiveSession(opts: LiveSessionOptions) {
   const videoEndedRef = useRef(opts.onVideoEnded);
   videoEndedRef.current = opts.onVideoEnded;
 
-  const ensure = useCallback((): MareySession | null => {
+  const ensure = useCallback((): KinetiqSession | null => {
     if (!videoRef.current || !canvasRef.current) return null;
     if (!rendererRef.current) {
       rendererRef.current = new SkeletonRenderer(canvasRef.current);
     }
     if (sessionRef.current) return sessionRef.current;
 
-    const session = new MareySession({
+    const session = new KinetiqSession({
       video: videoRef.current,
       exercise: optsRef.current.exercise,
       bestHistoricalScore: optsRef.current.bestHistoricalScore,

@@ -59,17 +59,17 @@ export interface StoredClipEntry {
   createdAt: string;
 }
 
-export interface MareyDB {
+export interface KinetiqDB {
   profiles: UserProfile;
   sessions: SessionRecord;
   clips: StoredClipEntry;
 }
 
-const DB_NAME = 'marey';
+const DB_NAME = 'kinetiq';
 const DB_VERSION = 2;
-const LS_KEY = 'marey.storage.v1';
+const LS_KEY = 'kinetiq.storage.v1';
 
-let dbPromise: Promise<IDBPDatabase<MareyDB>> | null = null;
+let dbPromise: Promise<IDBPDatabase<KinetiqDB>> | null = null;
 let dbRetryAfter = 0;
 const DB_RETRY_COOLDOWN_MS = 5000;
 let lastStorageError: EngineError | null = null;
@@ -102,12 +102,12 @@ function makeStorageError(err: unknown): EngineError {
   };
 }
 
-function db(): Promise<IDBPDatabase<MareyDB>> {
+function db(): Promise<IDBPDatabase<KinetiqDB>> {
   if (typeof indexedDB === 'undefined') {
     return Promise.reject(new Error('IndexedDB unavailable'));
   }
   if (!dbPromise) {
-    dbPromise = openDB<MareyDB>(DB_NAME, DB_VERSION, {
+    dbPromise = openDB<KinetiqDB>(DB_NAME, DB_VERSION, {
       upgrade(database) {
         if (!database.objectStoreNames.contains('profiles')) {
           database.createObjectStore('profiles', { keyPath: 'id' });
@@ -159,7 +159,7 @@ export function writeFallback(data: FallbackStore): void {
 }
 
 export async function withDb<T>(
-  run: (database: IDBPDatabase<MareyDB>) => Promise<T>,
+  run: (database: IDBPDatabase<KinetiqDB>) => Promise<T>,
   fallback: () => T,
 ): Promise<T> {
   if (Date.now() < dbRetryAfter) return fallback();

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { makeDemoCapture, type CapturedRep, type MotionTier } from '../sdk';
-import { mountMareyStage } from '../ui/gl/stage';
+import { mountKinetiqStage } from '../ui/gl/stage';
 import { runSplashReveal } from '../ui/motion';
 import { MarkArrow } from '../ui/components/Marks';
 import { RollText } from '../ui/components/RollText';
@@ -45,7 +45,7 @@ export function SplashScreen({
       latestCapture?.frames ??
       makeDemoCapture({ exercise: 'squat', fault: null, label: 'Reference calibration rig' }).frames;
 
-    void mountMareyStage({
+    void mountKinetiqStage({
       container: box,
       frames,
       animate: tier !== 'minimal',
@@ -77,7 +77,7 @@ export function SplashScreen({
         </span>
 
         <h1 className="display splash-title" data-splash-title data-reveal>
-          MAREY
+          KINETIQ
         </h1>
 
         <p className="editorial measure u-text-lead"  data-splash-meta data-reveal>

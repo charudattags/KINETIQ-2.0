@@ -31,7 +31,7 @@ import { RollText } from '../ui/components/RollText';
 import { hashToScreen, navTabForScreen, NAV_TABS, screenToHash, type NavTabId, type ScreenId } from '../ui/router';
 import { effectiveMotionTier, useReducedMotionPreference } from '../ui/tier';
 import { FilmGateTransition } from '../ui/components/FilmGateTransition';
-import { MareyNav } from '../ui/components/MareyNav';
+import { KinetiqNav } from '../ui/components/KinetiqNav';
 import { MarkBrand, MarkCross } from '../ui/components/Marks';
 import { SplashScreen } from '../screens/SplashScreen';
 import { HomeScreen } from '../screens/HomeScreen';
@@ -216,7 +216,7 @@ export default function App() {
       id,
       name,
       tag,
-      note: 'Added from MAREY studio.',
+      note: 'Added from KINETIQ studio.',
       kind: 'guest',
       createdAt: new Date().toISOString(),
     });
@@ -240,10 +240,10 @@ export default function App() {
   const handleExport = (kind: 'json' | 'csv') => {
     const date = new Date().toISOString().slice(0, 10);
     if (kind === 'csv') {
-      download(`marey-sessions-${date}.csv`, toCsv(allSessions, profiles), 'text/csv;charset=utf-8');
+      download(`kinetiq-sessions-${date}.csv`, toCsv(allSessions, profiles), 'text/csv;charset=utf-8');
     } else {
       download(
-        `marey-backup-${date}.json`,
+        `kinetiq-backup-${date}.json`,
         JSON.stringify(buildBackupPayload(profiles, allSessions), null, 2),
         'application/json',
       );
@@ -314,15 +314,15 @@ export default function App() {
 
   if (!booted || !profile) {
     return (
-      <div className="marey-shell u-justify-center u-items-center">
-        <span className="eyebrow">Initializing MAREY</span>
+      <div className="kinetiq-shell u-justify-center u-items-center">
+        <span className="eyebrow">Initializing KINETIQ</span>
       </div>
     );
   }
 
   if (screen === 'splash') {
     return (
-      <div className="marey-shell">
+      <div className="kinetiq-shell">
         <SplashScreen
           tier={activeTier}
           latestCapture={activeCapture}
@@ -333,7 +333,7 @@ export default function App() {
           }}
           onWebglError={handleWebglError}
         />
-        <footer className="marey-footer">
+        <footer className="kinetiq-footer">
           <span>{DISCLAIMER}</span>
           <span>On-device only · Zero cloud video</span>
         </footer>
@@ -345,21 +345,21 @@ export default function App() {
   const currentTabLabel = NAV_TABS.find((t) => t.id === activeTab)?.label ?? screen;
 
   return (
-    <div className={`marey-shell ${screen === 'workout' || screen === 'calibration' ? 'is-live' : ''}`}>
+    <div className={`kinetiq-shell ${screen === 'workout' || screen === 'calibration' ? 'is-live' : ''}`}>
       <FilmGateTransition
         transitionKey={screen}
         tier={screen === 'workout' ? 'minimal' : activeTier}
         label={currentTabLabel}
       />
 
-      <header className="marey-topbar">
+      <header className="kinetiq-topbar">
         <button type="button" className="brand-mark-btn" onClick={() => navigate('home')}>
           <MarkBrand size={26} />
-          <span className="brand-word">MAREY</span>
+          <span className="brand-word">KINETIQ</span>
           <span className="brand-meta">On-device SDK</span>
         </button>
 
-        <MareyNav active={activeTab} onSelect={handleNavTab} />
+        <KinetiqNav active={activeTab} onSelect={handleNavTab} />
 
         <div className="topbar-actions">
           <button
@@ -483,7 +483,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="marey-main">
+      <main className="kinetiq-main">
         {screen === 'home' && (
           <HomeScreen
             profile={profile}
@@ -656,7 +656,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="marey-footer">
+      <footer className="kinetiq-footer">
         <span>{DISCLAIMER}</span>
         <span>
           {llmReady ? 'On-device video · hybrid coach' : 'On-device only'} · Video never leaves browser

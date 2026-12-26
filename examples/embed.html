@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:," />
-    <title>MAREY SDK — Standalone Embed Example</title>
+    <title>KINETIQ SDK — Standalone Embed Example</title>
     <style>
       body {
         margin: 0;
@@ -68,7 +68,7 @@
     </style>
   </head>
   <body>
-    <h1>MAREY SDK Embed</h1>
+    <h1>KINETIQ SDK Embed</h1>
     <p>All video processing stays on-device. Exercise-support tool, not a replacement for a physiotherapist, especially after surgery. Stop if you feel pain.</p>
     <div style="margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap">
       <button id="start" type="button">Start Camera (Squat)</button>
@@ -84,11 +84,11 @@
       import '/src/styles/tokens.css';
       import '@fontsource/hanken-grotesk/400.css';
       import '@fontsource/jetbrains-mono/400.css';
-      import { MareySession } from '/src/sdk/index.ts';
+      import { KinetiqSession } from '/src/sdk/index.ts';
 
       const video = document.getElementById('video');
       const out = document.getElementById('out');
-      const session = new MareySession({ video, exercise: 'squat' });
+      const session = new KinetiqSession({ video, exercise: 'squat' });
 
       session.events.on('snapshot', (snap) => {
         out.textContent = JSON.stringify(

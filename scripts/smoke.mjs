@@ -79,7 +79,7 @@ try {
 
     await page.goto(`${BASE}/#splash`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(vp.name === 'desktop' ? 1200 : 600);
-    check((await page.locator('h1').innerText()) === 'MAREY', `${vp.name}: splash renders`);
+    check((await page.locator('h1').innerText()) === 'KINETIQ', `${vp.name}: splash renders`);
     check(
       await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
       `${vp.name}: no horizontal overflow on splash`,
@@ -155,15 +155,15 @@ try {
       `${vp.name}: no horizontal overflow on summary`,
     );
 
-    await page.locator('.marey-nav-btn', { hasText: 'Log' }).click();
+    await page.locator('.kinetiq-nav-btn', { hasText: 'Log' }).click();
     await page.waitForTimeout(400);
     check((await page.locator('.ledger').count()) > 0, `${vp.name}: progress ledger present`);
 
-    await page.locator('.marey-nav-btn', { hasText: 'Lab' }).click();
+    await page.locator('.kinetiq-nav-btn', { hasText: 'Lab' }).click();
     await page.waitForTimeout(400);
     check((await page.locator('h1').innerText()).toLowerCase() === 'testlab', `${vp.name}: testlab renders`);
 
-    await page.locator('.marey-nav-btn', { hasText: 'Setup' }).click();
+    await page.locator('.kinetiq-nav-btn', { hasText: 'Setup' }).click();
     await page.waitForTimeout(400);
     const focusOk = await page.evaluate(() => {
       const input = document.querySelector('input[type=password]');
@@ -201,7 +201,7 @@ try {
   const embedPage = await embedCtx.newPage();
   await embedPage.goto(`${BASE}/examples/embed.html`, { waitUntil: 'networkidle' });
   check(
-    (await embedPage.locator('h1').innerText()).toLowerCase() === 'marey sdk embed',
+    (await embedPage.locator('h1').innerText()).toLowerCase() === 'kinetiq sdk embed',
     'embed: standalone example renders',
   );
   await embedCtx.close();

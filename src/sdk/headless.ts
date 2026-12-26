@@ -18,7 +18,7 @@ export interface HeadlessAssessmentReport {
 }
 
 /**
- * Runs the MAREY SDK assessment pipeline purely in memory with zero DOM dependency.
+ * Runs the KINETIQ SDK assessment pipeline purely in memory with zero DOM dependency.
  * Suitable for Node/Vitest evaluation against recorded landmark JSON and for TestLab.
  */
 export function runClipHeadlessly(

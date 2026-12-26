@@ -42,7 +42,7 @@ export interface RenderState {
   tier: MotionTier;
 }
 
-export interface MareyEvents {
+export interface KinetiqEvents {
   snapshot: LiveSnapshot;
   frame: RenderState;
   rep: CapturedRep;
@@ -104,13 +104,13 @@ type VideoWithRVFC = HTMLVideoElement & {
 };
 
 /**
- * MAREY SDK Browser Session Engine.
+ * KINETIQ SDK Browser Session Engine.
  * Runs ONLY the Pose Loop (via requestVideoFrameCallback with rAF fallback)
  * and emits state/frames for a completely decoupled UI render loop.
  * Contains zero Canvas/DOM rendering logic.
  */
-export class MareySession {
-  readonly events = new TypedEventEmitter<MareyEvents>();
+export class KinetiqSession {
+  readonly events = new TypedEventEmitter<KinetiqEvents>();
 
   private video: HTMLVideoElement;
   private poseEngine = new PoseEngine();

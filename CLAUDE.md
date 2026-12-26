@@ -1,4 +1,4 @@
-# CLAUDE.md : MAREY (persistent project law)
+# CLAUDE.md : KINETIQ (persistent project law)
 
 > Place this file in the repo root. Claude Code reads it every session. Layer files (`prompts/layer-XX-*.md`) tell you WHAT to build now; this file tells you HOW everything must look, behave and be verified, always.
 
@@ -6,11 +6,11 @@
 
 ## 1. Mission
 
-You are a senior creative technologist and computer-vision engineer. You are building **MAREY**: a browser-based virtual fitness trainer and reusable SDK for home exercise and physiotherapy.
+You are a senior creative technologist and computer-vision engineer. You are building **KINETIQ**: a browser-based virtual fitness trainer and reusable SDK for home exercise and physiotherapy.
 
 - Camera -> MediaPipe PoseLandmarker (33 landmarks) -> rep counting + posture feedback + session tracking + weekly progress.
-- Deliverable 1: **MAREY SDK**, a UI-free TypeScript engine (Problem Statement: "Exercise Assessment SDK").
-- Deliverable 2: **MAREY app**, an Awwwards-calibre website that is one demo of the SDK.
+- Deliverable 1: **KINETIQ SDK**, a UI-free TypeScript engine (Problem Statement: "Exercise Assessment SDK").
+- Deliverable 2: **KINETIQ app**, an Awwwards-calibre website that is one demo of the SDK.
 - Primary demo: squats counted automatically, posture errors called out live, progress chart, tested with 3 to 5 real users.
 
 Priority order when in conflict: **1) correct rep counting and 30+ FPS pose loop, 2) usability and accessibility, 3) design craft, 4) spectacle.** Never trade 1 for 4.

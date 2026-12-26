@@ -31,7 +31,7 @@ export interface StageHandle {
  * Renders real landmark coordinates + chronophotography bone trails.
  * Falls back cleanly and notifies caller if WebGL is unavailable.
  */
-export async function mountMareyStage(opts: {
+export async function mountKinetiqStage(opts: {
   container: HTMLElement;
   frames: RecordedFrame[];
   animate: boolean;

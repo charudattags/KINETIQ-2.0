@@ -9,7 +9,7 @@ import {
   type RecordedFrame,
   type SessionRecord,
 } from '../sdk';
-import { mountMareyStage } from '../ui/gl/stage';
+import { mountKinetiqStage } from '../ui/gl/stage';
 import { runSummaryReveal } from '../ui/motion';
 import { MarkArrow, MarkCross, MarkTick } from '../ui/components/Marks';
 import { RollText } from '../ui/components/RollText';
@@ -154,7 +154,7 @@ export function SummaryScreen({
     let cancelled = false;
     let dispose: (() => void) | undefined;
 
-    void mountMareyStage({
+    void mountKinetiqStage({
       container: box,
       frames: activeStrip,
       animate: tier !== 'minimal',

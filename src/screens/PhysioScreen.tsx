@@ -175,7 +175,7 @@ ${DISCLAIMER}`,
                 key={m.id}
                 className={`coach-msg${m.role === 'user' ? ' is-user' : ''}${m.redFlag ? ' is-red-flag' : ''}`}
               >
-                <span className="eyebrow">{m.role === 'user' ? profile.name : 'MAREY Coach'}</span>
+                <span className="eyebrow">{m.role === 'user' ? profile.name : 'KINETIQ Coach'}</span>
                 <div className="measure u-mt-4px">
                   <RichText text={m.text || '…'} />
                 </div>

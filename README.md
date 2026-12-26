@@ -1,6 +1,6 @@
-# MAREY — Body Measurement Studio & Exercise Assessment SDK
+# KINETIQ — Body Measurement Studio & Exercise Assessment SDK
 
-**MAREY** is an on-device computer-vision exercise assessment SDK and web studio built around browser-local MediaPipe `PoseLandmarker` (`@mediapipe/tasks-vision`). All video processing happens locally in the browser; no camera frames or recordings leave the device.
+**KINETIQ** is an on-device computer-vision exercise assessment SDK and web studio built around browser-local MediaPipe `PoseLandmarker` (`@mediapipe/tasks-vision`). All video processing happens locally in the browser; no camera frames or recordings leave the device.
 
 > **Disclaimer:** Exercise-support tool, not a replacement for a physiotherapist, especially after surgery. Stop if you feel pain.
 
@@ -57,4 +57,4 @@ npm run preview  # Serve production dist/
 ## Branches & Rollback
 
 - `main`: Active integrated release branch.
-- `v0-features-baseline`: Annotated baseline tag prior to the MAREY visual overhaul (`git checkout v0-features-baseline` to revert).
+- `v0-features-baseline`: Annotated baseline tag prior to the KINETIQ visual overhaul (`git checkout v0-features-baseline` to revert).

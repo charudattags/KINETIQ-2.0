@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marey-offline-v1';
+const CACHE_NAME = 'kinetiq-offline-v1';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

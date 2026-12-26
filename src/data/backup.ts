@@ -3,7 +3,7 @@ import type { SessionRecord, UserProfile } from './db';
 import { addProfile, saveSession } from './sessions';
 import { realSessionsOnly } from './stats';
 
-export interface MareyBackup {
+export interface KinetiqBackup {
   app: string;
   version: 1;
   exportedAt: string;
@@ -14,9 +14,9 @@ export interface MareyBackup {
 export function buildBackupPayload(
   profiles: UserProfile[],
   sessions: SessionRecord[],
-): MareyBackup {
+): KinetiqBackup {
   return {
-    app: 'MAREY: On-Device Exercise Assessment',
+    app: 'KINETIQ: On-Device Exercise Assessment',
     version: 1,
     exportedAt: new Date().toISOString(),
     profiles,
@@ -25,7 +25,7 @@ export function buildBackupPayload(
 }
 
 export function parseBackupJson(raw: string): { profiles: UserProfile[]; sessions: SessionRecord[] } {
-  const parsed = JSON.parse(raw) as Partial<MareyBackup>;
+  const parsed = JSON.parse(raw) as Partial<KinetiqBackup>;
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Invalid backup JSON format.');
   }

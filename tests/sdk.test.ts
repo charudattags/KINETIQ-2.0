@@ -52,7 +52,7 @@ function makeSyntheticClip(
   };
 }
 
-describe('MAREY SDK headless compatibility & rules', () => {
+describe('KINETIQ SDK headless compatibility & rules', () => {
   it('exposes the exact required safety disclaimer text', () => {
     expect(DISCLAIMER).toBe(
       'Exercise-support tool, not a replacement for a physiotherapist, especially after surgery. Stop if you feel pain.',
