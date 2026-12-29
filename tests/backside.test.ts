@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DISCLAIMER,
+  EXERCISE_BY_ID,
   FpsTracker,
   makeDemoCapture,
   mapCameraError,
@@ -40,7 +41,7 @@ describe('backside hardening', () => {
       { exercise: 'squat', fault: 'SHALLOW_DEPTH', target: RULES.squat.depthTarget(false) },
       { exercise: 'squat', fault: 'TORSO_COLLAPSE', target: RULES.squat.torsoLeanMax },
       { exercise: 'squat', fault: 'KNEE_VALGUS', target: RULES.squat.valgusMax },
-      { exercise: 'armRaise', fault: 'INCOMPLETE_ROM', target: RULES.armRaise.romTarget(false) },
+      { exercise: 'armRaise', fault: 'INCOMPLETE_ROM', target: RULES.armRaise.peakTarget(false) },
       { exercise: 'armRaise', fault: 'SHOULDER_SHRUG', target: RULES.armRaise.shrugMinRatio },
       { exercise: 'armRaise', fault: 'EXCESSIVE_ELBOW_BEND', target: RULES.armRaise.elbowMinDeg },
       { exercise: 'armRaise', fault: 'ASYMMETRIC_RAISE', target: RULES.armRaise.asymMaxDeg },
@@ -57,6 +58,28 @@ describe('backside hardening', () => {
       const found = capture.result.faults.find((f) => f.code === c.fault);
       expect(found, `expected ${c.fault} to trigger on ${c.exercise}`).toBeTruthy();
       expect(found!.target).toBeCloseTo(c.target, 6);
+    }
+  });
+
+  it('provides finite metrics for every focus joint that renders an angle arc', () => {
+    const arcJoints = new Set([
+      'leftKnee',
+      'rightKnee',
+      'leftHip',
+      'rightHip',
+      'leftShoulder',
+      'rightShoulder',
+      'leftElbow',
+      'rightElbow',
+    ]);
+    for (const exercise of ['squat', 'armRaise', 'kneeExtension', 'lunge'] as const) {
+      const capture = makeDemoCapture({ exercise });
+      const focus = EXERCISE_BY_ID[exercise].joints.filter((joint) => arcJoints.has(joint));
+      expect(focus.length).toBeGreaterThan(0);
+      for (const joint of focus) {
+        const hasValue = capture.frames.some((frame) => Number.isFinite(frame.angles[joint]));
+        expect(hasValue, `${exercise}: ${joint} has no finite metric for its angle arc`).toBe(true);
+      }
     }
   });
 

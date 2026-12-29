@@ -63,11 +63,11 @@ export function planFromCapture(capture: CapturedRep): CorrectionPlan {
   return {
     faults,
     targets: {
-      kneeAngle: rehab ? 118 : 98,
-      torsoLean: rehab ? 20 : 16,
+      kneeAngle: rehab ? 132 : 115,
+      torsoLean: rehab ? 28 : 22,
       valgus: 0,
-      abduction: rehab ? 140 : 158,
-      elbowBend: 170,
+      abduction: rehab ? 100 : 130,
+      elbowBend: 165,
       hipFlex: 100,
     },
     startKnee: knees[0] ?? 172,
@@ -331,7 +331,7 @@ export function summarizeCorrection(plan: CorrectionPlan): CorrectionSummary {
   if (has(plan.faults, 'SHALLOW_DEPTH')) {
     primary = 'SHALLOW_DEPTH';
     lines.push({
-      label: 'Knee flexion depth',
+      label: 'Knee angle at depth',
       from: `${Math.round(plan.minKnee)}°`,
       to: `${plan.targets.kneeAngle}°`,
     });

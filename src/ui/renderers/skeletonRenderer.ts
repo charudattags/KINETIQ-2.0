@@ -85,6 +85,8 @@ export interface RenderOptions {
   metrics: Metrics;
   focus: JointKey[];
   faults: FaultCode[];
+  /** Joints involved in the active fault(s); only these are highlighted. */
+  faultJoints?: JointKey[];
   videoWidth: number;
   videoHeight: number;
   fit?: 'cover' | 'contain';
@@ -217,9 +219,25 @@ export class SkeletonRenderer {
 
     const a1 = Math.atan2(ay - by, ax - bx);
     const a2 = Math.atan2(cy - by, cx - bx);
-    let diff = a2 - a1;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
+    let screenDiff = a2 - a1;
+    while (screenDiff > Math.PI) screenDiff -= Math.PI * 2;
+    while (screenDiff < -Math.PI) screenDiff += Math.PI * 2;
+
+    // The label reports the true 3D joint angle, which can differ from the 2D
+    // projected angle when the limb plane is foreshortened (e.g. a front-on squat).
+    // Sweep the arc by the measured angle, anchored to the proximal limb, and
+    // fan outward deterministically when the projected limbs are near-collinear.
+    const trueSweep = clamp(value, 0, 180) * (Math.PI / 180);
+    const cross = (ax - bx) * (cy - by) - (ay - by) * (cx - bx);
+    const side =
+      Math.abs(cross) >= 0.12
+        ? screenDiff >= 0
+          ? 1
+          : -1
+        : joint.startsWith('left')
+          ? 1
+          : -1;
+    const diff = side * trueSweep;
     const r = Math.max(18, 22 * map.scale);
     const activeColor = palette.primary;
     const color = isFaulty ? palette.fault : activeColor;
@@ -287,8 +305,9 @@ export class SkeletonRenderer {
     const baseAlpha = STYLE_ALPHA[opts.style];
     const focusSet = new Set<number>(opts.focus.map((j) => JOINT_INDEX[j]));
     const faulty = new Set<number>();
-    for (const joint of opts.focus) {
-      if (opts.faults.length) faulty.add(JOINT_INDEX[joint]);
+    for (const joint of opts.faultJoints ?? []) {
+      const idx = JOINT_INDEX[joint];
+      if (idx !== undefined) faulty.add(idx);
     }
 
     if (opts.chrono?.length) {

@@ -7,9 +7,9 @@ const meta: ExerciseMeta = {
   id: 'kneeExtension',
   name: 'Seated Knee Extension',
   short: 'Knee extension',
-  tagline: 'Post-op terminal knee extension',
+  tagline: 'Terminal knee straightening',
   description:
-    'Post-surgical knee extension assessment: end-range extension, controlled eccentric tempo, and hip compensation watch.',
+    'Seated knee extension assessment: end-range straightening, controlled lowering, and hip compensation watch.',
   joints: ['leftKnee', 'rightKnee', 'leftHip', 'rightHip'],
   targetReps: 10,
   cueLabel: 'Extension set',
@@ -60,7 +60,7 @@ const config: AnalyzerConfig = {
   measure,
   targets: (rehab) => ({
     depthTarget: RULES.kneeExtension.extensionTarget(rehab),
-    romTarget: 65,
+    romTarget: 60,
   }),
 
   liveFaults: (m) => {

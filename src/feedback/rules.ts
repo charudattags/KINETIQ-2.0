@@ -23,35 +23,56 @@ export function fault(
   return { code, severity, cue, message, measured, target, unit, joints };
 }
 
+/**
+ * Form targets tuned for a general adult home exerciser (not an athlete).
+ * Angles are interior joint angles in degrees (180 = straight limb).
+ * The `rehab` variant is a gentler conservative range for post-op use.
+ */
 export const RULES = {
   squat: {
-    depthTarget: (rehab: boolean) => (rehab ? 120 : 105),
-    romTarget: (rehab: boolean) => (rehab ? 55 : 75),
-    torsoLeanMax: 35,
-    valgusMax: 0.08,
-    hipAsymMax: 0.03,
-    kneeAsymMax: 12,
+    depthTarget: (rehab: boolean) => (rehab ? 135 : 120),
+    romTarget: (rehab: boolean) => (rehab ? 30 : 45),
+    torsoLeanMax: 45,
+    valgusMax: 0.15,
+    hipAsymMax: 0.05,
+    kneeAsymMax: 15,
   },
   armRaise: {
-    romTarget: (rehab: boolean) => (rehab ? 140 : 155),
+    /** Peak abduction angle the arm should reach. */
+    peakTarget: (rehab: boolean) => (rehab ? 100 : 130),
+    /** Excursion from rest that earns a full ROM score. */
+    romTarget: (rehab: boolean) => (rehab ? 80 : 105),
     shrugMinRatio: 0.3,
-    elbowMinDeg: 168,
-    asymMaxDeg: 10,
+    elbowMinDeg: 160,
+    asymMaxDeg: 15,
   },
   kneeExtension: {
     extensionTarget: (rehab: boolean) => (rehab ? 160 : 168),
-    torsoLeanMax: 15,
+    torsoLeanMax: 22,
     minEccentricMs: 700,
   },
   lunge: {
-    depthTarget: 100,
-    romTarget: 65,
-    maxFrontKneeForRep: 100,
-    torsoLeanMax: 25,
-    valgusMax: 0.08,
-    overToesMax: 0.4,
+    depthTarget: (rehab: boolean) => (rehab ? 130 : 115),
+    romTarget: (rehab: boolean) => (rehab ? 35 : 50),
+    torsoLeanMax: 32,
+    valgusMax: 0.15,
+    overToesMax: 0.5,
   },
 } as const;
+
+/** Headline target angle shown during a set (matches the analyzer's threshold). */
+export function targetFor(exercise: 'squat' | 'armRaise' | 'kneeExtension' | 'lunge', rehab: boolean): number {
+  switch (exercise) {
+    case 'squat':
+      return RULES.squat.depthTarget(rehab);
+    case 'armRaise':
+      return RULES.armRaise.peakTarget(rehab);
+    case 'kneeExtension':
+      return RULES.kneeExtension.extensionTarget(rehab);
+    case 'lunge':
+      return RULES.lunge.depthTarget(rehab);
+  }
+}
 
 export function assessFraming(frame: PoseFrame): { framing: FramingState; confidence: number } {
   const nose = get(frame.landmarks, 0);
@@ -171,7 +192,7 @@ export class CalibrationTracker {
       this.stableSince = null;
       this.samples = [];
       const message = !singlePerson
-        ? 'Multiple people detected. Leave only one athlete in view.'
+        ? 'Multiple people detected. Leave only one person in view.'
         : !lightingOk
           ? 'Low light detected. Face a brighter light source.'
           : framing === 'step-back'

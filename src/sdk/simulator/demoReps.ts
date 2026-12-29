@@ -19,13 +19,13 @@ function demoParams(
   p.jitter = 0.003;
   const u = phase < 0.5 ? Math.min(1, phase / 0.42) : Math.max(0, (1 - phase) / 0.38);
   const smooth = u * u * (3 - 2 * u);
-  const deep = rehab ? 116 : 88;
-  const shallow = rehab ? 128 : 134;
+  const deep = rehab ? 126 : 110;
+  const shallow = rehab ? 139 : 136;
   const target = faults.includes('SHALLOW_DEPTH') ? shallow : deep;
   p.leftKnee = 172 - smooth * (172 - target);
   p.rightKnee = p.leftKnee;
   p.torsoLean = 7 + smooth * (faults.includes('TORSO_COLLAPSE') ? 41 : 5);
-  const valgus = faults.includes('KNEE_VALGUS') ? smooth * 0.035 : smooth * 0.004;
+  const valgus = faults.includes('KNEE_VALGUS') ? smooth * 0.045 : smooth * 0.004;
   p.valgusL = valgus;
   p.valgusR = faults.includes('ASYMMETRIC_SHIFT') ? 0 : valgus;
   p.abductionL = 16 + smooth * 6;

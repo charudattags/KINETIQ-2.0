@@ -52,14 +52,14 @@ export function motionParams(
 
   switch (exercise) {
     case 'squat': {
-      const deep = rehab ? 116 : 88;
-      const shallow = rehab ? 128 : 134;
+      const deep = rehab ? 126 : 110;
+      const shallow = rehab ? 139 : 136;
       const target = has('SHALLOW_DEPTH') ? shallow : deep;
       params.leftKnee = 172 - u * (172 - target);
       params.rightKnee = 172 - u * (172 - target);
       if (has('ASYMMETRIC_SHIFT')) params.rightKnee = params.leftKnee + 26;
       params.torsoLean = 7 + u * (has('TORSO_COLLAPSE') ? 41 : 5);
-      const valgus = has('KNEE_VALGUS') ? u * 0.035 : u * 0.004;
+      const valgus = has('KNEE_VALGUS') ? u * 0.045 : u * 0.004;
       params.valgusL = valgus;
       params.valgusR = valgus;
       params.kneeOverToes = u * 0.03;
@@ -68,7 +68,7 @@ export function motionParams(
       break;
     }
     case 'armRaise': {
-      const peak = has('INCOMPLETE_ROM') ? (rehab ? 118 : 128) : rehab ? 140 : 165;
+      const peak = has('INCOMPLETE_ROM') ? (rehab ? 85 : 112) : rehab ? 110 : 140;
       const phi = 14 + u * (peak - 14);
       params.abductionL = phi;
       params.abductionR = has('ASYMMETRIC_RAISE') ? phi - 26 : phi;
@@ -92,15 +92,15 @@ export function motionParams(
       break;
     }
     case 'lunge': {
-      const target = 96;
+      const target = rehab ? 122 : 108;
       const knee = 168 - u * (168 - target);
       params.leftKnee = knee;
       params.rightKnee = knee + 14;
       params.torsoLean = 6 + u * (has('TORSO_COLLAPSE') ? 34 : 4);
-      const valgus = has('KNEE_VALGUS') ? u * 0.035 : u * 0.003;
+      const valgus = has('KNEE_VALGUS') ? u * 0.045 : u * 0.003;
       params.valgusL = valgus;
       params.valgusR = 0;
-      params.kneeOverToes = has('KNEE_OVER_TOES') ? u * 0.24 : u * 0.03;
+      params.kneeOverToes = has('KNEE_OVER_TOES') ? u * 0.32 : u * 0.03;
       params.abductionL = 20;
       params.abductionR = 20;
       break;

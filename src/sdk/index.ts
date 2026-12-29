@@ -16,6 +16,7 @@ export { scoreRep, type ScoreInput } from '../feedback/score';
 export {
   fault,
   RULES,
+  targetFor,
   assessFraming,
   assessEnvironmentWarnings,
   CalibrationTracker,

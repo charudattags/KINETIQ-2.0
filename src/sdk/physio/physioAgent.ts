@@ -206,12 +206,12 @@ function progressAnswer(ctx: SessionContext): PhysioAnswer {
   const accuracy = Math.round(ctx.weeklyAccuracy);
   const trend =
     accuracy >= 85
-      ? 'Your form accuracy is in a good band. Progress load or range next, not volume.'
+      ? 'Your form accuracy is strong. Keep the range comfortable and add one slow rep or a little more range next.'
       : accuracy >= 70
-        ? 'You are in the consolidation band. Keep the load steady and reduce the dominant fault before adding volume.'
-        : 'Accuracy is the priority right now. Shorten the range, slow the tempo, and aim for clean reps over more reps.';
+        ? 'You are in the consolidation band. Stay at this range, slow the tempo, and clean up the dominant fault before adding reps.'
+        : 'Accuracy is the priority right now. Use a smaller range and a slower tempo; aim for clean reps over more reps.';
   const faultLine = ctx.dominantFault
-    ? `The fault to attack next is **${ctx.dominantFault.replace(/_/g, ' ').toLowerCase()}**, which accounts for most of your fault count.`
+    ? `The fault to work on next is **${ctx.dominantFault.replace(/_/g, ' ').toLowerCase()}**, which accounts for most of your fault count.`
     : 'No dominant fault in the current session.';
   return {
     text: `**Your week at a glance**
@@ -219,8 +219,8 @@ ${ctx.weeklySessions} recorded sessions, ${accuracy}% average form accuracy. ${f
 
 **What to do next**
 - ${trend}
-- Keep sets at 2–4 × 8–12 with two reps in reserve.
-- Change one variable per week: range, load, or tempo.
+- Keep sets to 2–3 rounds of 6–10 slow, controlled reps, stopping while you still feel steady.
+- Change one thing at a time: range, reps, or tempo.
 ${ctx.rehab ? '- Stay inside your post-op range even when the reps feel easy.\n' : ''}
 ${DISCLAIMER}`,
     redFlag: false,
@@ -275,8 +275,7 @@ I can help with exercise mechanics, rehab progression, and the faults this studi
 - A fault you keep repeating, for example "why do my knees cave in?"
 - A condition or surgery, for example ACL rehab, meniscus repair, TKR, rotator cuff.
 - Your session numbers, for example "how was my last rep?"
-- Loading, tempo and how many sets to do.
-
+- Tempo, range, and how many reps and sets to do.
 ${ctxLine(ctx)}
 
 **Your next best action**
@@ -291,9 +290,10 @@ ${DISCLAIMER}`,
 
 const SYSTEM_PROMPT = `You are KINETIQ's in-house physiotherapy assistant embedded in a computer-vision exercise studio.
 Rules:
-- You support, you never diagnose. Never claim to see the athlete.
-- If the athlete reports sharp pain, swelling, a pop, numbness, giving way, or post-surgical wound concerns, stop and tell them to contact their clinician immediately.
+- You support, you never diagnose. Never claim to see the person.
+- If the person reports sharp pain, swelling, a pop, numbness, giving way, or post-surgical wound concerns, stop and tell them to contact their clinician immediately.
 - Use the supplied session context (exercise, reps, range, dominant fault, rehab mode) explicitly when relevant.
+- Assume a general home exerciser, not an athlete: keep targets comfortable, achievable and pain-free, and offer a gentler option when in doubt.
 - Be specific and practical: short headed sections, bullets, drills with sets and reps.
 - Respect post-operative range limits and refer to the surgeon's protocol.
 - Keep answers under 220 words. End with the disclaimer: "${DISCLAIMER}"`;
@@ -357,7 +357,7 @@ export class PhysioAgent {
     if (!this.llmEnabled) return this.localAnswer(question, ctx);
 
     const context = [
-      `Athlete: ${ctx.profileName}`,
+      `Person: ${ctx.profileName}`,
       `Exercise: ${ctx.exerciseName}`,
       `Reps this session: ${ctx.reps}`,
       `Clean reps: ${ctx.goodReps}`,

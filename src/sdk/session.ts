@@ -7,7 +7,7 @@ import { MotionRecorder } from '../core/recorder';
 import { PoseSmoother } from '../core/smoothing';
 import { createAnalyzer } from '../exercises/registry';
 import { LiveCoach } from '../feedback/coach';
-import { assessEnvironmentWarnings, assessFraming, CalibrationTracker } from '../feedback/rules';
+import { assessEnvironmentWarnings, assessFraming, CalibrationTracker, targetFor } from '../feedback/rules';
 import { VoiceCoach } from '../feedback/voice';
 import { correctFrame, planFromCapture, type CorrectionPlan } from './replay/correctiveKinematics';
 import { SyntheticPoseSource } from './simulator/syntheticPose';
@@ -35,6 +35,8 @@ export interface RenderState {
   metrics: Metrics;
   focus: JointKey[];
   faults: FaultCode[];
+  /** Joints involved in the currently active fault(s); used for highlighting and arc color. */
+  faultJoints: JointKey[];
   chrono: ChronoExposure[];
   ghost?: Landmark[];
   videoWidth: number;
@@ -90,7 +92,7 @@ export function initialSnapshot(exercise: ExerciseId = 'squat', bestScore = 0): 
       baseline: {},
       message: 'Step into frame with head and ankles visible to lock baseline.',
     },
-    depthTarget: exercise === 'squat' ? 105 : 158,
+    depthTarget: targetFor(exercise, false),
     repProgress: 0,
     videoAnalysis: null,
     lastRep: null,
@@ -172,11 +174,13 @@ export class KinetiqSession {
 
   getRenderState(): RenderState {
     const ghost = this.lastFrame ? this.ghostLandmarks(this.lastFrame) : undefined;
+    const faultJoints = [...new Set(this.snapshot.activeFaults.flatMap((f) => f.joints))];
     return {
       frame: this.lastFrame,
       metrics: this.lastMetrics,
       focus: this.analyzer.focusJoints(),
       faults: this.lastActiveFaults,
+      faultJoints,
       chrono: this.recorder.chronoTrail(),
       ghost,
       videoWidth: this.source === 'camera' || this.source === 'video' ? this.video.videoWidth || 1280 : 1280,
@@ -207,7 +211,7 @@ export class KinetiqSession {
     this.resetAssessment();
     this.emitSnapshot(
       {
-        depthTarget: exercise === 'squat' ? (this.rehab ? 120 : 105) : 158,
+        depthTarget: targetFor(exercise, this.rehab),
       },
       true,
     );
@@ -233,6 +237,7 @@ export class KinetiqSession {
         metrics: {},
         lastRep: null,
         repProgress: 0,
+        depthTarget: targetFor(this.exercise, this.rehab),
         videoAnalysis: null,
         calibration: this.calibration.state,
       },
@@ -243,7 +248,7 @@ export class KinetiqSession {
   setRehab(rehab: boolean): void {
     this.rehab = rehab;
     this.sim?.setRehab(rehab);
-    this.emitSnapshot({ depthTarget: this.exercise === 'squat' ? (rehab ? 120 : 105) : 158 }, true);
+    this.emitSnapshot({ depthTarget: targetFor(this.exercise, rehab) }, true);
   }
 
   setVoice(enabled: boolean): void {

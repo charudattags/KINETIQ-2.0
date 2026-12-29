@@ -20,7 +20,7 @@ const meta: ExerciseMeta = {
   short: 'Lunge',
   tagline: 'Single-leg control and knee tracking',
   description:
-    'Reverse lunge assessment: front-knee depth, frontal knee tracking over the toes, and upright trunk control.',
+    'Reverse lunge assessment for everyday leg strength: front-knee depth, knee tracking over the toes, and upright trunk control.',
   joints: ['leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle'],
   targetReps: 8,
   cueLabel: 'Lunge set',
@@ -29,6 +29,8 @@ const meta: ExerciseMeta = {
 function measure(frame: PoseFrame): Metrics {
   const leftKnee = worldAngle(frame.world, JOINT_TRIPLETS.leftKnee);
   const rightKnee = worldAngle(frame.world, JOINT_TRIPLETS.rightKnee);
+  const leftHip = worldAngle(frame.world, JOINT_TRIPLETS.leftHip);
+  const rightHip = worldAngle(frame.world, JOINT_TRIPLETS.rightHip);
   const leftVis = Math.min(get(frame.world, 23).visibility, get(frame.world, 25).visibility, get(frame.world, 27).visibility);
   const rightVis = Math.min(get(frame.world, 24).visibility, get(frame.world, 26).visibility, get(frame.world, 28).visibility);
   const frontIsLeft =
@@ -50,15 +52,14 @@ function measure(frame: PoseFrame): Metrics {
   return {
     leftKnee,
     rightKnee,
+    leftHip,
+    rightHip,
     frontKnee,
     backKnee: frontIsLeft ? rightKnee : leftKnee,
     torso: torsoLean(frame),
     valgus,
     overToes,
-    hip: average([
-      worldAngle(frame.world, JOINT_TRIPLETS.leftHip),
-      worldAngle(frame.world, JOINT_TRIPLETS.rightHip),
-    ]),
+    hip: average([leftHip, rightHip]),
     frontLeft: frontIsLeft ? 1 : 0,
     conf: Math.max(leftVis, rightVis),
     frontSide: frontSide === 'left' ? 0 : 1,
@@ -75,9 +76,9 @@ const config: AnalyzerConfig = {
   confirmFrames: 2,
   signalOf: (m) => (m.conf >= 0.42 && Number.isFinite(m.frontKnee) ? m.frontKnee : null),
   measure,
-  targets: () => ({
-    depthTarget: RULES.lunge.depthTarget,
-    romTarget: RULES.lunge.romTarget,
+  targets: (rehab) => ({
+    depthTarget: RULES.lunge.depthTarget(rehab),
+    romTarget: RULES.lunge.romTarget(rehab),
   }),
 
   liveFaults: (m) => {
@@ -126,18 +127,19 @@ const config: AnalyzerConfig = {
     return faults;
   },
 
-  evaluateRep: ({ peaks }) => {
+  evaluateRep: ({ peaks, rehab }) => {
     const faults = [];
+    const depthTarget = RULES.lunge.depthTarget(rehab);
     const min = peaks.frontKnee?.min ?? 180;
-    if (min > RULES.lunge.maxFrontKneeForRep) {
+    if (min > depthTarget) {
       faults.push(
         fault(
           'INCOMPLETE_ROM',
           'medium',
-          'Drop into a deeper lunge',
-          `Front knee reached ${Math.round(min)}°. Target: ${RULES.lunge.depthTarget}° or less.`,
+          'Lower a little deeper',
+          `Front knee reached ${Math.round(min)}°. Target: ${depthTarget}° or less.`,
           min,
-          RULES.lunge.depthTarget,
+          depthTarget,
           ['leftKnee', 'rightKnee'],
         ),
       );

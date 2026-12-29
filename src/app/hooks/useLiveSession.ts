@@ -105,6 +105,7 @@ export function useLiveSession(opts: LiveSessionOptions) {
         metrics: state.metrics,
         focus: state.focus,
         faults: state.faults,
+        faultJoints: state.faultJoints,
         videoWidth: state.videoWidth,
         videoHeight: state.videoHeight,
         fit,

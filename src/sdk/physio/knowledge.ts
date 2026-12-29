@@ -318,7 +318,7 @@ export const TOPICS: Topic[] = [
       'Pain does not equal damage; gradual exposure is the treatment.',
     ],
     drills: [
-      'Spanish squat isometric, 5 × 30 seconds at 70° flexion.',
+      'Wall sit or supported mini-squat, 2–3 × 20–30 seconds at a comfortable depth.',
       'Step-down with knee tracking over the second toe.',
       'Hip abductor side plank clamshells.',
     ],
@@ -460,26 +460,26 @@ export const TOPICS: Topic[] = [
     id: 'dosing',
     title: 'How many reps and sets',
     summary:
-      'For rehab, quality beats volume. Two to four sets of 8–12 controlled reps at a load that leaves two or three reps in reserve is a sound default, and range work is better dosed frequently in short sessions.',
+      'For everyday fitness and rehab, quality beats volume. Start with two or three rounds of six to ten slow, controlled reps at a pace where you could still do two or three more, and stop while your form is still clean.',
     points: [
-      'Strength: 3–5 sets of 4–8 reps at higher load.',
-      'Hypertrophy and tendon: 3 sets of 8–15 reps, controlled tempo.',
+      'Start gentle: 2–3 rounds of 6–10 slow, controlled reps.',
+      'Stop the set when form starts to fade, not when you are exhausted.',
       'Range: several short sessions per day beat one long stretch.',
-      'Progress one variable at a time: range, load, or tempo.',
+      'Progress one thing at a time: a little more range, one more rep, or a slower tempo.',
     ],
-    drills: ['Keep a session log and change one variable weekly.', 'Use the target set counter in the live studio.'],
+    drills: ['Keep a session log and change one thing weekly.', 'Use the target set counter in the live studio.'],
     caution: 'Stop a set when control breaks down; the last good rep is the training stimulus.',
     keywords: ['how many', 'reps', 'sets', 'volume', 'dose', 'program', 'programme'],
   },
   {
     id: 'warmup',
-    title: 'Warm-up for a rehab session',
+    title: 'Warm-up for a session',
     summary:
-      'Five to eight minutes of progressive movement raises tissue temperature and gives you a read on today\'s symptoms. It is not the place for fatigue.',
+      'Five to eight minutes of easy movement raises tissue temperature and gives you a read on today\'s symptoms. It is not the place for fatigue.',
     points: [
       'Two minutes of easy whole-body movement.',
       'Joint-specific range work for the target area.',
-      'Two ramp-up sets at 50% and 75% of the working load.',
+      'Two relaxed build-up reps of the exercise.',
     ],
     drills: ['Bike or brisk walk for three minutes.', 'Ankle and hip range drills.', 'One easy set of the exercise.'],
     caution: 'A warm-up should reduce stiffness; if it increases pain, stop and reassess.',

@@ -19,7 +19,7 @@ const meta: ExerciseMeta = {
   short: 'Squat',
   tagline: 'Depth, trunk control, and knee tracking',
   description:
-    'Bilateral squat assessment for knee and hip rehab. Tracks flexion depth, forward trunk lean, frontal-plane knee valgus and weight-shift asymmetry.',
+    'Bilateral squat assessment for everyday knee and hip strength. Tracks depth, forward trunk lean, knee tracking and weight shift.',
   joints: ['leftKnee', 'rightKnee', 'leftHip', 'rightHip', 'leftAnkle', 'rightAnkle'],
   targetReps: 12,
   cueLabel: 'Squat set',
@@ -83,7 +83,7 @@ const config: AnalyzerConfig = {
   enter: 146,
   exit: 158,
   minDurationMs: 700,
-  minRom: 26,
+  minRom: 20,
   confirmFrames: 2,
   signalOf: (m) => (m.conf >= 0.42 && Number.isFinite(m.knee) ? m.knee : null),
   measure,
@@ -160,8 +160,8 @@ const config: AnalyzerConfig = {
         fault(
           'SHALLOW_DEPTH',
           'medium',
-          `Go lower, drop hips ${shortBy}°`,
-          `Depth: ${Math.round(minSignal)}°. Target: ${depthTarget}° or below.`,
+          `Go a little lower, about ${shortBy}° more`,
+          `Knee angle: ${Math.round(minSignal)}°. Target: ${depthTarget}° or less.`,
           minSignal,
           depthTarget,
           ['leftHip', 'rightHip', 'leftKnee', 'rightKnee'],

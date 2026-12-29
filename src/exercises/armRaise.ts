@@ -9,7 +9,7 @@ const meta: ExerciseMeta = {
   short: 'Arm raise',
   tagline: 'Shoulder abduction with scapular control',
   description:
-    'Shoulder rehab assessment tracking bilateral abduction range, elbow lockout, scapular shrugging and left/right symmetry.',
+    'Shoulder mobility and control assessment tracking raise range, elbow position, shoulder settling and left/right symmetry.',
   joints: ['leftShoulder', 'rightShoulder', 'leftElbow', 'rightElbow'],
   targetReps: 10,
   cueLabel: 'Shoulder set',
@@ -41,6 +41,10 @@ function measure(frame: PoseFrame): Metrics {
     leftAbd,
     rightAbd,
     abduction,
+    leftShoulder: leftAbd,
+    rightShoulder: rightAbd,
+    leftElbow,
+    rightElbow,
     elbow: bothOk ? Math.min(leftElbow, rightElbow) : leftConf >= rightConf ? leftElbow : rightElbow,
     shrug: shoulderElevation(frame),
     asym: bothOk ? Math.abs(leftAbd - rightAbd) : Number.NaN,
@@ -61,7 +65,7 @@ const config: AnalyzerConfig = {
     m.conf >= 0.42 && Number.isFinite(m.abduction) && m.singleArmReach !== 1 ? m.abduction : null,
   measure,
   targets: (rehab) => ({
-    depthTarget: RULES.armRaise.romTarget(rehab),
+    depthTarget: RULES.armRaise.peakTarget(rehab),
     romTarget: RULES.armRaise.romTarget(rehab),
   }),
 
@@ -111,15 +115,15 @@ const config: AnalyzerConfig = {
         ),
       );
     }
-    if (rehab && m.abduction > RULES.armRaise.romTarget(true)) {
+    if (rehab && m.abduction > RULES.armRaise.peakTarget(true)) {
       faults.push(
         fault(
           'INCOMPLETE_ROM',
           'low',
           'Stay inside your safe range',
-          `Approaching end range past the ${RULES.armRaise.romTarget(true)}° post-op cap.`,
+          `Approaching end range past the ${RULES.armRaise.peakTarget(true)}° post-op cap.`,
           m.abduction,
-          RULES.armRaise.romTarget(true),
+          RULES.armRaise.peakTarget(true),
           ['leftShoulder', 'rightShoulder'],
         ),
       );
@@ -128,7 +132,7 @@ const config: AnalyzerConfig = {
   },
 
   evaluateRep: ({ peaks, rehab, baseline }) => {
-    const target = RULES.armRaise.romTarget(rehab);
+    const target = RULES.armRaise.peakTarget(rehab);
     const shrugLimit =
       baseline && Number.isFinite(baseline.shrug)
         ? Math.max(0.22, Math.min(RULES.armRaise.shrugMinRatio, baseline.shrug * 0.78))
@@ -140,8 +144,8 @@ const config: AnalyzerConfig = {
         fault(
           'INCOMPLETE_ROM',
           'medium',
-          'Reach shoulder height fully',
-          `Peak abduction: ${Math.round(max)}°. Target: ${target}°.`,
+          'Raise a little higher',
+          `Peak raise: ${Math.round(max)}°. Target: ${target}°.`,
           max,
           target,
           ['leftShoulder', 'rightShoulder'],

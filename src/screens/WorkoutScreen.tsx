@@ -79,10 +79,10 @@ function metricRows(exercise: ExerciseId, metrics: Metrics): Array<{ key: string
   switch (exercise) {
     case 'squat':
       return [
-        { key: 'knee', label: 'Knee flexion', value: deg(metrics.knee) },
+        { key: 'knee', label: 'Knee angle', value: deg(metrics.knee) },
         { key: 'torso', label: 'Trunk lean', value: deg(metrics.torso) },
         { key: 'valgus', label: 'Knee track', value: pct(metrics.valgus) },
-        { key: 'hip', label: 'Hip flexion', value: deg(metrics.hip) },
+        { key: 'hip', label: 'Hip angle', value: deg(metrics.hip) },
       ];
     case 'armRaise':
       return [
